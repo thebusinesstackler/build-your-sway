@@ -70,13 +70,17 @@ function ProjectPage() {
     }
   }, [project, q, autoSent, busy]);
 
-  if (!project) {
+  if (project === undefined) {
+    return <div className="flex h-screen items-center justify-center bg-background text-muted-foreground text-sm">Loading…</div>;
+  }
+  if (project === null) {
     return (
       <div className="flex h-screen items-center justify-center bg-background text-muted-foreground">
         Project not found. <Link to="/" className="ml-2 underline">Go home</Link>
       </div>
     );
   }
+
 
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
