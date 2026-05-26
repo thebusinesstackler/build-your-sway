@@ -228,7 +228,7 @@ function ProjectPage() {
 
       {/* Body */}
       <div className="flex min-h-0 flex-1">
-        <ResizablePanelGroup direction="horizontal" className="flex-1">
+        <ResizablePanelGroup className="flex-1">
           {showChat && (
             <>
               <ResizablePanel defaultSize={26} minSize={18} maxSize={45}>
