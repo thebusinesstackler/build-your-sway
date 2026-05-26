@@ -1,0 +1,326 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createFileRoute, Link, useSearch } from "@tanstack/react-router";
+import { Sparkles, Send, Loader2, FileCode2, Eye, Code2, RotateCcw, ExternalLink } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import { addMessage, completeTask, failTask, restoreTask, startTask } from "@/lib/store";
+import { useProject } from "@/lib/useProject";
+import { generate } from "@/lib/generate";
+import { composePreview } from "@/lib/preview";
+import type { Task } from "@/lib/types";
+
+export const Route = createFileRoute("/project/$id")({
+  validateSearch: (s: Record<string, unknown>) => ({ q: typeof s.q === "string" ? s.q : undefined }),
+  component: ProjectPage,
+});
+
+function ProjectPage() {
+  const { id } = Route.useParams();
+  const { q } = useSearch({ from: "/project/$id" });
+  const project = useProject(id);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<"preview" | "code">("preview");
+  const [activeFile, setActiveFile] = useState<string | null>(null);
+  const [autoSent, setAutoSent] = useState(false);
+
+  const files = project?.files ?? {};
+  const fileList = useMemo(() => Object.keys(files).sort(), [files]);
+
+  useEffect(() => {
+    if (!activeFile && fileList.length > 0) setActiveFile(fileList[0]);
+    if (activeFile && !files[activeFile] && fileList.length > 0) setActiveFile(fileList[0]);
+  }, [fileList, activeFile, files]);
+
+  const previewDoc = useMemo(() => composePreview(files), [files]);
+
+  async function send(text: string) {
+    const trimmed = text.trim();
+    if (!trimmed || busy || !project) return;
+    setInput("");
+    setBusy(true);
+    addMessage(project.id, { role: "user", content: trimmed });
+    const task = startTask(project.id, trimmed);
+    try {
+      const res = await generate({
+        messages: project.messages,
+        files: project.files,
+        userMessage: trimmed,
+      });
+      completeTask(project.id, task.id, {
+        fileOps: res.fileOps,
+        summary: res.summary,
+        assistantReply: res.reply,
+      });
+      if (res.fileOps.some((op) => op.type === "write" && op.path.endsWith(".html"))) {
+        setView("preview");
+      }
+    } catch (e: any) {
+      failTask(project.id, task.id, e?.message || "Generation failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Auto-send initial prompt from home page
+  useEffect(() => {
+    if (!project || autoSent) return;
+    if (q && project.messages.length === 0 && !busy) {
+      setAutoSent(true);
+      send(q);
+    }
+  }, [project, q, autoSent, busy]);
+
+  if (!project) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-background text-muted-foreground">
+        Project not found. <Link to="/" className="ml-2 underline">Go home</Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-screen flex-col bg-background text-foreground">
+      {/* Header */}
+      <header className="flex items-center justify-between border-b border-border px-4 py-2.5">
+        <div className="flex items-center gap-3">
+          <Link to="/" className="flex items-center gap-2">
+            <div className="grid h-6 w-6 place-items-center rounded bg-primary text-primary-foreground">
+              <Sparkles className="h-3.5 w-3.5" />
+            </div>
+            <span className="text-sm font-semibold">SwayBuilder</span>
+          </Link>
+          <span className="text-muted-foreground">/</span>
+          <span className="text-sm truncate max-w-[40ch]">{project.name}</span>
+        </div>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          {busy && (
+            <span className="inline-flex items-center gap-1.5">
+              <Loader2 className="h-3 w-3 animate-spin" /> Generating…
+            </span>
+          )}
+        </div>
+      </header>
+
+      {/* Body */}
+      <div className="flex min-h-0 flex-1">
+        {/* Left: chat + tasks */}
+        <aside className="flex w-[380px] flex-col border-r border-border bg-[var(--color-panel)]">
+          <ChatPane
+            messages={project.messages}
+            tasks={project.tasks}
+            busy={busy}
+            onRestore={(taskId) => restoreTask(project.id, taskId)}
+          />
+          <div className="border-t border-border p-3">
+            <div className="rounded-md border border-border bg-background focus-within:border-primary/50 transition">
+              <textarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    send(input);
+                  }
+                }}
+                placeholder={busy ? "Working…" : "Ask for a change…"}
+                disabled={busy}
+                className="w-full resize-none bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground/60"
+                rows={2}
+              />
+              <div className="flex items-center justify-between px-2 pb-1.5">
+                <span className="text-[10px] text-muted-foreground">Enter to send · Shift+Enter newline</span>
+                <button
+                  onClick={() => send(input)}
+                  disabled={busy || !input.trim()}
+                  className="inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-xs font-medium text-primary-foreground disabled:opacity-40"
+                >
+                  {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
+                </button>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        {/* Center: file tree + code */}
+        <section className="flex w-[360px] min-w-0 flex-col border-r border-border bg-[var(--color-panel)]">
+          <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs text-muted-foreground">
+            <FileCode2 className="h-3.5 w-3.5" />
+            <span>Files</span>
+            <span className="ml-auto">{fileList.length}</span>
+          </div>
+          <div className="flex min-h-0 flex-1">
+            <div className="w-40 shrink-0 overflow-y-auto border-r border-border py-1">
+              {fileList.length === 0 ? (
+                <div className="px-3 py-4 text-[11px] text-muted-foreground">No files yet</div>
+              ) : (
+                fileList.map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => setActiveFile(p)}
+                    className={`block w-full truncate px-3 py-1 text-left font-mono text-[11px] ${
+                      activeFile === p
+                        ? "bg-accent text-foreground"
+                        : "text-muted-foreground hover:bg-accent/50"
+                    }`}
+                    title={p}
+                  >
+                    {p}
+                  </button>
+                ))
+              )}
+            </div>
+            <pre className="flex-1 overflow-auto bg-background p-3 font-mono text-[11px] leading-relaxed text-foreground/90">
+              <code>{activeFile ? files[activeFile] : ""}</code>
+            </pre>
+          </div>
+        </section>
+
+        {/* Right: preview */}
+        <section className="flex min-w-0 flex-1 flex-col">
+          <div className="flex items-center justify-between border-b border-border px-3 py-2">
+            <div className="inline-flex rounded-md border border-border bg-[var(--color-panel)] p-0.5 text-xs">
+              <button
+                onClick={() => setView("preview")}
+                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 ${
+                  view === "preview" ? "bg-accent text-foreground" : "text-muted-foreground"
+                }`}
+              >
+                <Eye className="h-3 w-3" /> Preview
+              </button>
+              <button
+                onClick={() => setView("code")}
+                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 ${
+                  view === "code" ? "bg-accent text-foreground" : "text-muted-foreground"
+                }`}
+              >
+                <Code2 className="h-3 w-3" /> HTML
+              </button>
+            </div>
+            <button
+              onClick={() => {
+                const blob = new Blob([previewDoc], { type: "text/html" });
+                window.open(URL.createObjectURL(blob), "_blank");
+              }}
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <ExternalLink className="h-3 w-3" /> Open
+            </button>
+          </div>
+          <div className="flex-1 bg-white">
+            {view === "preview" ? (
+              <PreviewFrame doc={previewDoc} />
+            ) : (
+              <pre className="h-full overflow-auto bg-background p-3 font-mono text-[11px] text-foreground/90">
+                <code>{previewDoc}</code>
+              </pre>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function PreviewFrame({ doc }: { doc: string }) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.srcdoc = doc;
+  }, [doc]);
+  return (
+    <iframe
+      ref={ref}
+      title="Preview"
+      sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"
+      className="h-full w-full border-0 bg-white"
+    />
+  );
+}
+
+function ChatPane({
+  messages,
+  tasks,
+  busy,
+  onRestore,
+}: {
+  messages: any[];
+  tasks: Task[];
+  busy: boolean;
+  onRestore: (id: string) => void;
+}) {
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length, busy]);
+
+  // Map tasks by user message content (approx) — show last task chip under latest user msg
+  const tasksByPrompt = useMemo(() => {
+    const m = new Map<string, Task>();
+    for (const t of tasks) m.set(t.prompt, t);
+    return m;
+  }, [tasks]);
+
+  return (
+    <div className="flex-1 overflow-y-auto px-3 py-4">
+      {messages.length === 0 && (
+        <div className="px-2 py-8 text-center text-xs text-muted-foreground">
+          {busy ? "Cooking up your first version…" : "Send a message to start building."}
+        </div>
+      )}
+      <div className="space-y-3">
+        {messages.map((m: any) => (
+          <div key={m.id} className="space-y-1.5">
+            <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+              {m.role === "user" ? "You" : "SwayBuilder"}
+            </div>
+            <div
+              className={`prose-chat rounded-md border border-border px-3 py-2 text-sm ${
+                m.role === "user" ? "bg-background" : "bg-[var(--color-panel)]"
+              }`}
+            >
+              <ReactMarkdown>{m.content}</ReactMarkdown>
+            </div>
+            {m.role === "user" && tasksByPrompt.has(m.content) && (
+              <TaskChip task={tasksByPrompt.get(m.content)!} onRestore={onRestore} />
+            )}
+          </div>
+        ))}
+        {busy && (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Loader2 className="h-3 w-3 animate-spin" /> Generating…
+          </div>
+        )}
+        <div ref={endRef} />
+      </div>
+    </div>
+  );
+}
+
+function TaskChip({ task, onRestore }: { task: Task; onRestore: (id: string) => void }) {
+  const color =
+    task.status === "done"
+      ? "border-emerald-500/30 text-emerald-400"
+      : task.status === "failed"
+      ? "border-destructive/40 text-destructive"
+      : "border-border text-muted-foreground";
+  const ops = task.fileOps?.length ?? 0;
+  return (
+    <div className={`inline-flex items-center gap-2 rounded-md border bg-background/40 px-2 py-1 text-[10px] ${color}`}>
+      <span className="font-medium">
+        {task.status === "running" ? "Running" : task.status === "done" ? "Applied" : "Failed"}
+      </span>
+      {task.summary && <span className="text-muted-foreground/80 truncate max-w-[200px]">· {task.summary}</span>}
+      {task.status === "done" && (
+        <>
+          <span className="text-muted-foreground/60">· {ops} file{ops === 1 ? "" : "s"}</span>
+          <button
+            onClick={() => onRestore(task.id)}
+            className="ml-1 inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+            title="Restore project to this snapshot"
+          >
+            <RotateCcw className="h-2.5 w-2.5" />
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
