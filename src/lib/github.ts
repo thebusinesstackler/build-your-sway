@@ -1,0 +1,151 @@
+import { nanoid } from "nanoid";
+import type { Project } from "./types";
+
+export interface ParsedRepo {
+  owner: string;
+  repo: string;
+  branch?: string;
+  subdir?: string;
+}
+
+export function parseGithubUrl(input: string): ParsedRepo | null {
+  let url = input.trim();
+  if (!url) return null;
+  // Accept owner/repo shorthand
+  const short = url.match(/^([\w.-]+)\/([\w.-]+)$/);
+  if (short) return { owner: short[1], repo: short[2].replace(/\.git$/, "") };
+
+  try {
+    if (!url.startsWith("http")) url = "https://" + url;
+    const u = new URL(url);
+    if (!/github\.com$/i.test(u.hostname)) return null;
+    const parts = u.pathname.split("/").filter(Boolean);
+    if (parts.length < 2) return null;
+    const owner = parts[0];
+    const repo = parts[1].replace(/\.git$/, "");
+    let branch: string | undefined;
+    let subdir: string | undefined;
+    if (parts[2] === "tree" && parts[3]) {
+      branch = parts[3];
+      if (parts.length > 4) subdir = parts.slice(4).join("/");
+    }
+    return { owner, repo, branch, subdir };
+  } catch {
+    return null;
+  }
+}
+
+// Skip binary/heavy files when importing
+const TEXT_EXT = new Set([
+  "ts", "tsx", "js", "jsx", "mjs", "cjs", "json", "html", "htm", "css", "scss",
+  "sass", "less", "md", "mdx", "txt", "yml", "yaml", "toml", "xml", "svg",
+  "vue", "svelte", "astro", "py", "rb", "go", "rs", "java", "kt", "swift",
+  "c", "h", "cpp", "hpp", "cs", "php", "sh", "bash", "zsh", "env", "gitignore",
+  "prettierrc", "eslintrc", "lock",
+]);
+const MAX_FILE_BYTES = 200_000; // 200KB per file
+const MAX_TOTAL_FILES = 400;
+
+function isTextPath(path: string) {
+  const name = path.split("/").pop() || "";
+  if (!name.includes(".")) return true; // README, LICENSE, etc.
+  const ext = name.split(".").pop()!.toLowerCase();
+  return TEXT_EXT.has(ext);
+}
+
+export interface ImportProgress {
+  total: number;
+  loaded: number;
+  current?: string;
+}
+
+export async function importGithubRepo(
+  parsed: ParsedRepo,
+  onProgress?: (p: ImportProgress) => void,
+): Promise<{ files: Record<string, string>; branch: string }> {
+  const { owner, repo } = parsed;
+  let branch = parsed.branch;
+
+  if (!branch) {
+    const metaRes = await fetch(`https://api.github.com/repos/${owner}/${repo}`);
+    if (!metaRes.ok) throw new Error(`Repo not found: ${owner}/${repo}`);
+    const meta = await metaRes.json();
+    branch = meta.default_branch as string;
+  }
+
+  const treeRes = await fetch(
+    `https://api.github.com/repos/${owner}/${repo}/git/trees/${branch}?recursive=1`,
+  );
+  if (!treeRes.ok) throw new Error(`Could not load tree for ${branch}`);
+  const tree = await treeRes.json();
+  if (tree.truncated) {
+    console.warn("GitHub tree truncated — large repos may be incomplete");
+  }
+
+  let entries = (tree.tree as Array<{ path: string; type: string; size: number }>)
+    .filter((e) => e.type === "blob")
+    .filter((e) => isTextPath(e.path))
+    .filter((e) => (e.size ?? 0) <= MAX_FILE_BYTES);
+
+  if (parsed.subdir) {
+    const prefix = parsed.subdir.replace(/\/$/, "") + "/";
+    entries = entries
+      .filter((e) => e.path.startsWith(prefix))
+      .map((e) => ({ ...e, path: e.path.slice(prefix.length) }));
+  }
+
+  entries = entries.slice(0, MAX_TOTAL_FILES);
+
+  const files: Record<string, string> = {};
+  let loaded = 0;
+  const total = entries.length;
+  onProgress?.({ total, loaded });
+
+  // Limited concurrency
+  const concurrency = 6;
+  let idx = 0;
+  async function worker() {
+    while (idx < entries.length) {
+      const e = entries[idx++];
+      const rawPath = parsed.subdir ? `${parsed.subdir}/${e.path}` : e.path;
+      try {
+        const r = await fetch(
+          `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${rawPath}`,
+        );
+        if (r.ok) files[e.path] = await r.text();
+      } catch {
+        // skip
+      }
+      loaded++;
+      onProgress?.({ total, loaded, current: e.path });
+    }
+  }
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+  return { files, branch: branch! };
+}
+
+export function projectFromRepo(
+  parsed: ParsedRepo,
+  files: Record<string, string>,
+  branch: string,
+): Project {
+  const now = Date.now();
+  return {
+    id: nanoid(10),
+    name: parsed.subdir ? `${parsed.repo}/${parsed.subdir}` : parsed.repo,
+    description: `Imported from github.com/${parsed.owner}/${parsed.repo} (${branch})`,
+    files,
+    messages: [
+      {
+        id: nanoid(8),
+        role: "system",
+        content: `Imported ${Object.keys(files).length} files from github.com/${parsed.owner}/${parsed.repo}@${branch}`,
+        createdAt: now,
+      },
+    ],
+    tasks: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
