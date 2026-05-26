@@ -1,0 +1,169 @@
+// @ts-nocheck
+import "https://deno.land/x/xhr@0.1.0/mod.ts";
+import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+};
+
+const SYSTEM_PROMPT = `You are SwayBuilder, an AI that generates and edits small single-page web apps using vanilla HTML, CSS, and JavaScript.
+
+Your output rules:
+- Always work with a virtual project file system. Files are plain text keyed by path (e.g. "index.html", "style.css", "script.js", "components/foo.js").
+- The project MUST always contain an "index.html" with a <head> and <body>. Reference no external local files via <link> or <script src> — all CSS/JS files in the project are inlined into the preview automatically.
+- You may use CDN imports (https URLs) for libraries when truly needed, but prefer plain JS.
+- Keep designs clean, modern, responsive, and visually polished. Use semantic HTML. No frameworks unless requested.
+- For incremental edits, you'll see the current files. ONLY emit file ops for files you actually change or create. Don't rewrite untouched files.
+- After tool calls, your text reply should be a brief, friendly summary of what you did (1-3 sentences, markdown OK).
+
+You MUST use the apply_changes tool exactly once per response to deliver file changes.`;
+
+const TOOL = {
+  type: "function",
+  function: {
+    name: "apply_changes",
+    description: "Apply a set of file operations to the project and provide a short summary.",
+    parameters: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        summary: {
+          type: "string",
+          description: "Short one-line summary of the change (used for the task chip).",
+        },
+        operations: {
+          type: "array",
+          description: "List of file operations. Use 'write' to create or overwrite, 'delete' to remove.",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              type: { type: "string", enum: ["write", "delete"] },
+              path: { type: "string", description: "Relative file path, e.g. 'index.html' or 'js/main.js'." },
+              content: { type: "string", description: "Full file content. Required for write." },
+            },
+            required: ["type", "path"],
+          },
+        },
+      },
+      required: ["summary", "operations"],
+    },
+  },
+};
+
+function buildFilesContext(files: Record<string, string>): string {
+  const entries = Object.entries(files);
+  if (entries.length === 0) return "(empty project — no files yet)";
+  const out: string[] = [];
+  for (const [path, content] of entries) {
+    out.push(`--- FILE: ${path} ---\n${content}`);
+  }
+  return out.join("\n\n");
+}
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  try {
+    const { messages = [], files = {}, userMessage } = await req.json();
+    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
+
+    const filesContext = buildFilesContext(files);
+    const chatMessages = [
+      { role: "system", content: SYSTEM_PROMPT },
+      {
+        role: "system",
+        content: `Current project files:\n\n${filesContext}`,
+      },
+      ...messages,
+      { role: "user", content: userMessage },
+    ];
+
+    const resp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${LOVABLE_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-pro",
+        messages: chatMessages,
+        tools: [TOOL],
+        tool_choice: { type: "function", function: { name: "apply_changes" } },
+      }),
+    });
+
+    if (resp.status === 429) {
+      return new Response(JSON.stringify({ error: "Rate limit exceeded. Please wait a moment and try again." }), {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (resp.status === 402) {
+      return new Response(JSON.stringify({ error: "AI credits exhausted. Add funds in Settings → Workspace → Usage." }), {
+        status: 402,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (!resp.ok) {
+      const text = await resp.text();
+      console.error("AI gateway error:", resp.status, text);
+      return new Response(JSON.stringify({ error: `AI gateway error: ${resp.status}` }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const data = await resp.json();
+    const choice = data.choices?.[0];
+    const message = choice?.message;
+    const toolCall = message?.tool_calls?.[0];
+    if (!toolCall || toolCall.function?.name !== "apply_changes") {
+      return new Response(
+        JSON.stringify({ error: "Model did not return file changes. Please try again." }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    let parsed: { summary: string; operations: any[] };
+    try {
+      parsed = JSON.parse(toolCall.function.arguments);
+    } catch (e) {
+      return new Response(
+        JSON.stringify({ error: "Failed to parse tool call arguments." }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const fileOps = (parsed.operations || [])
+      .map((op: any) => {
+        if (op.type === "write" && op.path && typeof op.content === "string") {
+          return { type: "write", path: op.path, content: op.content };
+        }
+        if (op.type === "delete" && op.path) {
+          return { type: "delete", path: op.path };
+        }
+        return null;
+      })
+      .filter(Boolean);
+
+    const reply =
+      (message.content && String(message.content).trim()) ||
+      parsed.summary ||
+      "Done.";
+
+    return new Response(
+      JSON.stringify({ reply, summary: parsed.summary || "Updated project", fileOps }),
+      { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  } catch (e) {
+    console.error("generate error:", e);
+    return new Response(
+      JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+});
