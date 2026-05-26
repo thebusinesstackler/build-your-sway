@@ -1,8 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { Sparkles, Plus, ArrowRight, Trash2, Clock } from "lucide-react";
-import { createProject, deleteProject } from "@/lib/store";
+import { Sparkles, Plus, ArrowRight, Trash2, Clock, Github, Loader2 } from "lucide-react";
+import { createProject, deleteProject, saveProject } from "@/lib/store";
 import { useProjects } from "@/lib/useProject";
+import { parseGithubUrl, importGithubRepo, projectFromRepo } from "@/lib/github";
 
 export const Route = createFileRoute("/")({
   component: Home,
@@ -12,6 +13,10 @@ function Home() {
   const navigate = useNavigate();
   const projects = useProjects();
   const [prompt, setPrompt] = useState("");
+  const [ghUrl, setGhUrl] = useState("");
+  const [ghError, setGhError] = useState<string | null>(null);
+  const [ghBusy, setGhBusy] = useState(false);
+  const [ghProgress, setGhProgress] = useState<{ loaded: number; total: number } | null>(null);
 
   function start() {
     const text = prompt.trim();
@@ -19,6 +24,33 @@ function Home() {
     const name = text.length > 40 ? text.slice(0, 40) + "…" : text;
     const p = createProject(name, text);
     navigate({ to: "/project/$id", params: { id: p.id }, search: { q: text } });
+  }
+
+  async function importRepo() {
+    setGhError(null);
+    const parsed = parseGithubUrl(ghUrl);
+    if (!parsed) {
+      setGhError("Enter a GitHub URL like https://github.com/owner/repo");
+      return;
+    }
+    setGhBusy(true);
+    setGhProgress({ loaded: 0, total: 0 });
+    try {
+      const { files, branch } = await importGithubRepo(parsed, (p) =>
+        setGhProgress({ loaded: p.loaded, total: p.total }),
+      );
+      if (Object.keys(files).length === 0) {
+        throw new Error("No importable text files found in this repo.");
+      }
+      const project = projectFromRepo(parsed, files, branch);
+      saveProject(project);
+      navigate({ to: "/project/$id", params: { id: project.id } });
+    } catch (e) {
+      setGhError(e instanceof Error ? e.message : "Import failed");
+    } finally {
+      setGhBusy(false);
+      setGhProgress(null);
+    }
   }
 
   return (
