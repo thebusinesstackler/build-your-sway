@@ -73,6 +73,11 @@ export function createProject(name: string, description = ""): Project {
   return p;
 }
 
+export function saveProject(p: Project) {
+  writeProject(p);
+}
+
+
 export function deleteProject(id: string) {
   if (!isBrowser()) return;
   localStorage.removeItem(projectKey(id));
