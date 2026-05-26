@@ -129,7 +129,52 @@ function Home() {
             </button>
           ))}
         </div>
+
+        {/* GitHub import */}
+        <div className="mt-8 rounded-xl border border-border bg-[var(--color-panel)] p-4 text-left">
+          <div className="mb-2 flex items-center gap-2 text-sm font-medium">
+            <Github className="h-4 w-4" /> Import from GitHub
+          </div>
+          <p className="mb-3 text-xs text-muted-foreground">
+            Paste a public GitHub repo URL to import its files into a new project.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              type="url"
+              value={ghUrl}
+              onChange={(e) => setGhUrl(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !ghBusy) importRepo();
+              }}
+              placeholder="https://github.com/owner/repo"
+              disabled={ghBusy}
+              className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm outline-none placeholder:text-muted-foreground/60 focus:border-primary/60 disabled:opacity-60"
+            />
+            <button
+              onClick={importRepo}
+              disabled={ghBusy || !ghUrl.trim()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-40"
+            >
+              {ghBusy ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  {ghProgress && ghProgress.total > 0
+                    ? `${ghProgress.loaded}/${ghProgress.total}`
+                    : "Loading…"}
+                </>
+              ) : (
+                <>
+                  <Github className="h-3.5 w-3.5" /> Import
+                </>
+              )}
+            </button>
+          </div>
+          {ghError && (
+            <div className="mt-2 text-xs text-destructive">{ghError}</div>
+          )}
+        </div>
       </section>
+
 
       {/* Projects */}
       <section className="mx-auto max-w-6xl px-6 pb-24">
