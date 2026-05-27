@@ -11,7 +11,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
-import { addMessage, completeTask, failTask, restoreTask, startTask } from "@/lib/store";
+import { addMessage, completeTask, failTask, restoreTask, setThumbnail, startTask } from "@/lib/store";
 import { useProject } from "@/lib/useProject";
 import { generate } from "@/lib/generate";
 import { composePreview } from "@/lib/preview";
@@ -224,7 +224,7 @@ function ProjectPage() {
           </div>
           <div className="min-h-0 flex-1 overflow-auto bg-background">
             {view === "preview" ? (
-              <PreviewFrame doc={previewDoc} />
+              <PreviewFrame doc={previewDoc} projectId={project.id} />
             ) : (
               <pre className="h-full w-full overflow-auto p-3 font-mono text-[11px] text-foreground/90">
                 <code>{activeFile ? files[activeFile] : previewDoc}</code>
@@ -237,14 +237,52 @@ function ProjectPage() {
   );
 }
 
-function PreviewFrame({ doc }: { doc: string }) {
+function PreviewFrame({ doc, projectId }: { doc: string; projectId: string }) {
   const ref = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.srcdoc = doc;
   }, [doc]);
+
+  async function capture() {
+    const iframe = ref.current;
+    const win = iframe?.contentWindow;
+    const docEl = iframe?.contentDocument?.documentElement;
+    if (!iframe || !win || !docEl) return;
+    try {
+      // Give the iframe a tick to paint after load
+      await new Promise((r) => setTimeout(r, 300));
+      const html2canvas = (await import("html2canvas-pro")).default;
+      const canvas = await html2canvas(docEl, {
+        backgroundColor: "#ffffff",
+        width: docEl.scrollWidth,
+        height: Math.min(docEl.scrollHeight, 900),
+        windowWidth: docEl.scrollWidth,
+        windowHeight: Math.min(docEl.scrollHeight, 900),
+        scale: 0.5,
+        logging: false,
+      } as Parameters<typeof html2canvas>[1]);
+      // Downscale to a reasonable thumbnail size
+      const thumb = document.createElement("canvas");
+      thumb.width = 400;
+      thumb.height = 240;
+      const ctx = thumb.getContext("2d")!;
+      ctx.fillStyle = "#0a0a0b";
+      ctx.fillRect(0, 0, 400, 240);
+      const scale = Math.min(400 / canvas.width, 240 / canvas.height);
+      const w = canvas.width * scale;
+      const h = canvas.height * scale;
+      ctx.drawImage(canvas, (400 - w) / 2, 0, w, h);
+      setThumbnail(projectId, thumb.toDataURL("image/jpeg", 0.7));
+    } catch (e) {
+      // html2canvas can fail on some content (e.g. tainted images); ignore silently
+      console.warn("Thumbnail capture failed", e);
+    }
+  }
+
   return (
     <iframe
       ref={ref}
+      onLoad={capture}
       title="Preview"
       sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"
       className="h-full w-full border-0 bg-white"
