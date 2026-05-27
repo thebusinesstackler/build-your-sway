@@ -40,6 +40,18 @@ function ProjectPage() {
     if (activeFile && !files[activeFile] && fileList.length > 0) setActiveFile(fileList[0]);
   }, [fileList, activeFile, files]);
 
+  // If the project has files but nothing the iframe can render, default to Code view.
+  const previewable =
+    fileList.some((p) => p.endsWith(".html")) ||
+    fileList.some((p) => p.endsWith(".js") || p.endsWith(".mjs"));
+  const [viewChosen, setViewChosen] = useState(false);
+  useEffect(() => {
+    if (!viewChosen && fileList.length > 0 && !previewable) {
+      setView("code");
+      setViewChosen(true);
+    }
+  }, [viewChosen, fileList.length, previewable]);
+
   const previewDoc = useMemo(() => composePreview(files), [files]);
 
   async function send(text: string) {
