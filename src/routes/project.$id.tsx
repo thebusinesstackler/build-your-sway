@@ -9,13 +9,16 @@ import {
   Code2,
   RotateCcw,
   ExternalLink,
+  Github,
+  Check,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { addMessage, completeTask, failTask, restoreTask, setThumbnail, startTask } from "@/lib/store";
 import { useProject } from "@/lib/useProject";
 import { generate } from "@/lib/generate";
 import { composePreview } from "@/lib/preview";
-import type { Task } from "@/lib/types";
+import type { Project, Task } from "@/lib/types";
+
 
 export const Route = createFileRoute("/project/$id")({
   ssr: false,
@@ -120,16 +123,20 @@ function ProjectPage() {
           <span className="text-muted-foreground">/</span>
           <span className="max-w-[40ch] truncate text-sm">{project.name}</span>
         </Link>
-        <button
-          onClick={() => {
-            const blob = new Blob([previewDoc], { type: "text/html" });
-            window.open(URL.createObjectURL(blob), "_blank");
-          }}
-          className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
-        >
-          <ExternalLink className="h-3 w-3" /> Open
-        </button>
+        <div className="flex items-center gap-2">
+          <PushToGithub project={project} />
+          <button
+            onClick={() => {
+              const blob = new Blob([previewDoc], { type: "text/html" });
+              window.open(URL.createObjectURL(blob), "_blank");
+            }}
+            className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <ExternalLink className="h-3 w-3" /> Open
+          </button>
+        </div>
       </header>
+
 
       <div className="grid min-h-0 flex-1 grid-cols-[320px_240px_1fr]">
         {/* Chat */}
@@ -385,3 +392,102 @@ function TaskChip({ task, onRestore }: { task: Task; onRestore: (id: string) => 
     </div>
   );
 }
+
+function PushToGithub({ project }: { project: Project }) {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<"idle" | "pushing" | "done" | "error">("idle");
+  const [error, setError] = useState<string>("");
+  const [result, setResult] = useState<{ url: string; filesPushed: number } | null>(null);
+
+  // Try to parse the source repo from the import description
+  const match = project.description?.match(/github\.com\/([\w.-]+)\/([\w.-]+)/i);
+  const [owner, setOwner] = useState(match?.[1] ?? "");
+  const [repo, setRepo] = useState(match?.[2] ?? "");
+  const [branch, setBranch] = useState("main");
+  const [message, setMessage] = useState(`Update from SwayBuilder`);
+
+  async function push() {
+    setStatus("pushing");
+    setError("");
+    try {
+      const { pushRepoServer } = await import("@/lib/github.functions");
+      const r = await pushRepoServer({
+        data: { owner, repo, branch, message, files: project.files },
+      });
+      setResult({ url: r.url, filesPushed: r.filesPushed });
+      setStatus("done");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setStatus("error");
+    }
+  }
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
+      >
+        <Github className="h-3 w-3" /> Push to GitHub
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full z-50 mt-1 w-80 rounded border border-border bg-[var(--color-panel)] p-3 shadow-lg">
+          <div className="mb-2 text-xs font-medium">Push {Object.keys(project.files).length} files</div>
+          <div className="space-y-2 text-xs">
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={owner}
+                onChange={(e) => setOwner(e.target.value)}
+                placeholder="owner"
+                className="rounded border border-border bg-background px-2 py-1"
+              />
+              <input
+                value={repo}
+                onChange={(e) => setRepo(e.target.value)}
+                placeholder="repo"
+                className="rounded border border-border bg-background px-2 py-1"
+              />
+            </div>
+            <input
+              value={branch}
+              onChange={(e) => setBranch(e.target.value)}
+              placeholder="branch"
+              className="w-full rounded border border-border bg-background px-2 py-1"
+            />
+            <input
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              placeholder="commit message"
+              className="w-full rounded border border-border bg-background px-2 py-1"
+            />
+            <button
+              onClick={push}
+              disabled={status === "pushing" || !owner || !repo}
+              className="inline-flex w-full items-center justify-center gap-1 rounded bg-primary px-2 py-1.5 text-primary-foreground disabled:opacity-50"
+            >
+              {status === "pushing" ? (
+                <><Loader2 className="h-3 w-3 animate-spin" /> Pushing…</>
+              ) : status === "done" ? (
+                <><Check className="h-3 w-3" /> Pushed</>
+              ) : (
+                <>Commit & push</>
+              )}
+            </button>
+            {status === "error" && (
+              <div className="text-destructive">{error}</div>
+            )}
+            {status === "done" && result && (
+              <a href={result.url} target="_blank" rel="noreferrer" className="block truncate text-primary hover:underline">
+                View commit ({result.filesPushed} files) →
+              </a>
+            )}
+            <div className="text-muted-foreground">
+              Requires write access on the token to <code>{owner}/{repo}</code>.
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
