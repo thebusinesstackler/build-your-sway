@@ -9,13 +9,16 @@ import {
   Code2,
   RotateCcw,
   ExternalLink,
+  Github,
+  Check,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { addMessage, completeTask, failTask, restoreTask, setThumbnail, startTask } from "@/lib/store";
 import { useProject } from "@/lib/useProject";
 import { generate } from "@/lib/generate";
 import { composePreview } from "@/lib/preview";
-import type { Task } from "@/lib/types";
+import type { Project, Task } from "@/lib/types";
+
 
 export const Route = createFileRoute("/project/$id")({
   ssr: false,
