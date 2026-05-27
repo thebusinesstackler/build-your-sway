@@ -64,17 +64,36 @@ const BINARY_SKIP_EXT = new Set([
   "zip", "tar", "gz", "rar", "7z", "pdf", "exe", "dll", "so", "dylib",
   "ttf", "otf", "woff", "woff2", "eot",
 ]);
-const MAX_FILE_BYTES = 1_500_000; // 1.5MB per file
-const MAX_TOTAL_FILES = 5000;
+const MAX_FILE_BYTES = 5_000_000; // 5MB per file
+const MAX_TOTAL_FILES = 20000;
 
 function isTextPath(path: string) {
   const name = path.split("/").pop() || "";
-  if (!name.includes(".")) return true; // README, LICENSE, Dockerfile, etc.
+  // Always include dotfiles (.env, .gitignore, .npmrc, etc.) and extensionless
+  // files (README, LICENSE, Dockerfile, Makefile, etc.).
+  if (name.startsWith(".") || !name.includes(".")) return true;
   const ext = name.split(".").pop()!.toLowerCase();
   if (BINARY_SKIP_EXT.has(ext)) return false;
-  // Default: accept it. We've already excluded common binary extensions, and
-  // the API/byte-size filter will catch anything truly oversized.
-  return TEXT_EXT.has(ext) || ext.length <= 6;
+  // Default-accept everything else; oversized files are filtered by byte size.
+  return TEXT_EXT.has(ext) || ext.length <= 8;
+}
+
+async function fetchWithRetry(url: string, attempts = 3): Promise<Response | null> {
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) return r;
+      // 403/429 = rate-limited; back off and retry
+      if (r.status === 403 || r.status === 429 || r.status >= 500) {
+        await new Promise((res) => setTimeout(res, 400 * (i + 1)));
+        continue;
+      }
+      return null;
+    } catch {
+      await new Promise((res) => setTimeout(res, 400 * (i + 1)));
+    }
+  }
+  return null;
 }
 
 export interface ImportProgress {
