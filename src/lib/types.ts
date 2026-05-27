@@ -34,6 +34,7 @@ export interface Project {
   files: FileMap;
   messages: ChatMessage[];
   tasks: Task[];
+  thumbnail?: string; // data URL, captured from the preview iframe
   createdAt: number;
   updatedAt: number;
 }
