@@ -224,7 +224,7 @@ function ProjectPage() {
           </div>
           <div className="min-h-0 flex-1 overflow-auto bg-background">
             {view === "preview" ? (
-              <PreviewFrame doc={previewDoc} />
+              <PreviewFrame doc={previewDoc} projectId={project.id} />
             ) : (
               <pre className="h-full w-full overflow-auto p-3 font-mono text-[11px] text-foreground/90">
                 <code>{activeFile ? files[activeFile] : previewDoc}</code>
