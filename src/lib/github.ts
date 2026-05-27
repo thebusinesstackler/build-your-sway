@@ -144,26 +144,30 @@ export async function importGithubRepo(
   const total = entries.length;
   onProgress?.({ total, loaded });
 
-  // Limited concurrency
-  const concurrency = 6;
+  // Limited concurrency with retries to avoid silently dropping files
+  const concurrency = 8;
   let idx = 0;
+  const failed: string[] = [];
   async function worker() {
     while (idx < entries.length) {
       const e = entries[idx++];
       const rawPath = parsed.subdir ? `${parsed.subdir}/${e.path}` : e.path;
-      try {
-        const r = await fetch(
-          `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${rawPath}`,
-        );
-        if (r.ok) files[e.path] = await r.text();
-      } catch {
-        // skip
+      const r = await fetchWithRetry(
+        `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${rawPath}`,
+      );
+      if (r) {
+        files[e.path] = await r.text();
+      } else {
+        failed.push(e.path);
       }
       loaded++;
       onProgress?.({ total, loaded, current: e.path });
     }
   }
   await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  if (failed.length) {
+    console.warn(`[github import] ${failed.length} files failed after retries`, failed.slice(0, 20));
+  }
 
   return { files, branch: branch! };
 }
