@@ -4,6 +4,7 @@ import { Sparkles, Plus, ArrowRight, Trash2, Clock, Github, Loader2 } from "luci
 import { createProject, deleteProject, saveProject } from "@/lib/store";
 import { useProjects } from "@/lib/useProject";
 import { parseGithubUrl, importGithubRepo, projectFromRepo } from "@/lib/github";
+import { generateThumbnail } from "@/lib/thumbnail";
 
 export const Route = createFileRoute("/")({
   component: Home,
