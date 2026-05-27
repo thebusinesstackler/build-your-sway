@@ -9,23 +9,35 @@ export interface ParsedRepo {
 }
 
 export function parseGithubUrl(input: string): ParsedRepo | null {
-  let url = input.trim();
+  let url = (input || "").trim();
   if (!url) return null;
-  // Accept owner/repo shorthand
-  const short = url.match(/^([\w.-]+)\/([\w.-]+)$/);
-  if (short) return { owner: short[1], repo: short[2].replace(/\.git$/, "") };
+
+  // Strip wrapping quotes/angle brackets sometimes copied along
+  url = url.replace(/^[<"'\s]+|[>"'\s]+$/g, "");
+
+  // SSH form: git@github.com:owner/repo(.git)
+  const ssh = url.match(/^git@github\.com:([^/]+)\/([^/]+?)(?:\.git)?\/?$/i);
+  if (ssh) return { owner: ssh[1], repo: ssh[2] };
+
+  // Shorthand: owner/repo (no protocol, no extra slashes)
+  const short = url.match(/^([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/);
+  if (short && !url.includes("://") && !/^github\.com/i.test(url)) {
+    return { owner: short[1], repo: short[2] };
+  }
 
   try {
-    if (!url.startsWith("http")) url = "https://" + url;
-    const u = new URL(url);
-    if (!/github\.com$/i.test(u.hostname)) return null;
+    let normalized = url;
+    if (!/^https?:\/\//i.test(normalized)) normalized = "https://" + normalized;
+    const u = new URL(normalized);
+    if (!/(^|\.)github\.com$/i.test(u.hostname)) return null;
     const parts = u.pathname.split("/").filter(Boolean);
     if (parts.length < 2) return null;
     const owner = parts[0];
     const repo = parts[1].replace(/\.git$/, "");
+    if (!owner || !repo) return null;
     let branch: string | undefined;
     let subdir: string | undefined;
-    if (parts[2] === "tree" && parts[3]) {
+    if ((parts[2] === "tree" || parts[2] === "blob") && parts[3]) {
       branch = parts[3];
       if (parts.length > 4) subdir = parts.slice(4).join("/");
     }
