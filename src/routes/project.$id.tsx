@@ -11,7 +11,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
-import { addMessage, completeTask, failTask, restoreTask, startTask } from "@/lib/store";
+import { addMessage, completeTask, failTask, restoreTask, setThumbnail, startTask } from "@/lib/store";
 import { useProject } from "@/lib/useProject";
 import { generate } from "@/lib/generate";
 import { composePreview } from "@/lib/preview";
