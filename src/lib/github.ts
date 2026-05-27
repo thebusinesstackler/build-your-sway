@@ -64,17 +64,36 @@ const BINARY_SKIP_EXT = new Set([
   "zip", "tar", "gz", "rar", "7z", "pdf", "exe", "dll", "so", "dylib",
   "ttf", "otf", "woff", "woff2", "eot",
 ]);
-const MAX_FILE_BYTES = 1_500_000; // 1.5MB per file
-const MAX_TOTAL_FILES = 5000;
+const MAX_FILE_BYTES = 5_000_000; // 5MB per file
+const MAX_TOTAL_FILES = 20000;
 
 function isTextPath(path: string) {
   const name = path.split("/").pop() || "";
-  if (!name.includes(".")) return true; // README, LICENSE, Dockerfile, etc.
+  // Always include dotfiles (.env, .gitignore, .npmrc, etc.) and extensionless
+  // files (README, LICENSE, Dockerfile, Makefile, etc.).
+  if (name.startsWith(".") || !name.includes(".")) return true;
   const ext = name.split(".").pop()!.toLowerCase();
   if (BINARY_SKIP_EXT.has(ext)) return false;
-  // Default: accept it. We've already excluded common binary extensions, and
-  // the API/byte-size filter will catch anything truly oversized.
-  return TEXT_EXT.has(ext) || ext.length <= 6;
+  // Default-accept everything else; oversized files are filtered by byte size.
+  return TEXT_EXT.has(ext) || ext.length <= 8;
+}
+
+async function fetchWithRetry(url: string, attempts = 3): Promise<Response | null> {
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) return r;
+      // 403/429 = rate-limited; back off and retry
+      if (r.status === 403 || r.status === 429 || r.status >= 500) {
+        await new Promise((res) => setTimeout(res, 400 * (i + 1)));
+        continue;
+      }
+      return null;
+    } catch {
+      await new Promise((res) => setTimeout(res, 400 * (i + 1)));
+    }
+  }
+  return null;
 }
 
 export interface ImportProgress {
@@ -125,26 +144,30 @@ export async function importGithubRepo(
   const total = entries.length;
   onProgress?.({ total, loaded });
 
-  // Limited concurrency
-  const concurrency = 6;
+  // Limited concurrency with retries to avoid silently dropping files
+  const concurrency = 8;
   let idx = 0;
+  const failed: string[] = [];
   async function worker() {
     while (idx < entries.length) {
       const e = entries[idx++];
       const rawPath = parsed.subdir ? `${parsed.subdir}/${e.path}` : e.path;
-      try {
-        const r = await fetch(
-          `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${rawPath}`,
-        );
-        if (r.ok) files[e.path] = await r.text();
-      } catch {
-        // skip
+      const r = await fetchWithRetry(
+        `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${rawPath}`,
+      );
+      if (r) {
+        files[e.path] = await r.text();
+      } else {
+        failed.push(e.path);
       }
       loaded++;
       onProgress?.({ total, loaded, current: e.path });
     }
   }
   await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  if (failed.length) {
+    console.warn(`[github import] ${failed.length} files failed after retries`, failed.slice(0, 20));
+  }
 
   return { files, branch: branch! };
 }
