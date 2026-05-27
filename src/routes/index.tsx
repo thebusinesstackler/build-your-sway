@@ -4,6 +4,7 @@ import { Sparkles, Plus, ArrowRight, Trash2, Clock, Github, Loader2 } from "luci
 import { createProject, deleteProject, saveProject } from "@/lib/store";
 import { useProjects } from "@/lib/useProject";
 import { parseGithubUrl, importGithubRepo, projectFromRepo } from "@/lib/github";
+import { generateThumbnail } from "@/lib/thumbnail";
 
 export const Route = createFileRoute("/")({
   component: Home,
@@ -200,23 +201,28 @@ function Home() {
             {projects.map((p) => (
               <div
                 key={p.id}
-                className="group relative rounded-lg border border-border bg-[var(--color-panel)] p-4 transition hover:border-primary/50"
+                className="group relative overflow-hidden rounded-lg border border-border bg-[var(--color-panel)] transition hover:border-primary/50"
               >
-                <Link
-                  to="/project/$id"
-                  params={{ id: p.id }}
-                  className="block"
-                >
-                  <div className="font-medium truncate">{p.name}</div>
-                  <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <Clock className="h-3 w-3" />
-                    {timeAgo(p.updatedAt)} · {Object.keys(p.files).length} files
+                <Link to="/project/$id" params={{ id: p.id }} className="block">
+                  <div className="relative aspect-[5/3] w-full overflow-hidden border-b border-border bg-background">
+                    <img
+                      src={generateThumbnail(p)}
+                      alt=""
+                      className="h-full w-full object-cover transition group-hover:scale-[1.02]"
+                    />
                   </div>
-                  {p.description && (
-                    <div className="mt-3 text-xs text-muted-foreground line-clamp-2">
-                      {p.description}
+                  <div className="p-4">
+                    <div className="font-medium truncate">{p.name}</div>
+                    <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Clock className="h-3 w-3" />
+                      {timeAgo(p.updatedAt)} · {Object.keys(p.files).length} files
                     </div>
-                  )}
+                    {p.description && (
+                      <div className="mt-2 text-xs text-muted-foreground line-clamp-2">
+                        {p.description}
+                      </div>
+                    )}
+                  </div>
                 </Link>
                 <button
                   onClick={(e) => {
