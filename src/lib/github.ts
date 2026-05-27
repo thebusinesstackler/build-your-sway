@@ -69,9 +69,12 @@ const MAX_TOTAL_FILES = 5000;
 
 function isTextPath(path: string) {
   const name = path.split("/").pop() || "";
-  if (!name.includes(".")) return true; // README, LICENSE, etc.
+  if (!name.includes(".")) return true; // README, LICENSE, Dockerfile, etc.
   const ext = name.split(".").pop()!.toLowerCase();
-  return TEXT_EXT.has(ext);
+  if (BINARY_SKIP_EXT.has(ext)) return false;
+  // Default: accept it. We've already excluded common binary extensions, and
+  // the API/byte-size filter will catch anything truly oversized.
+  return TEXT_EXT.has(ext) || ext.length <= 6;
 }
 
 export interface ImportProgress {
