@@ -18,6 +18,7 @@ import { composePreview } from "@/lib/preview";
 import type { Task } from "@/lib/types";
 
 export const Route = createFileRoute("/project/$id")({
+  ssr: false,
   validateSearch: (s: Record<string, unknown>) => ({ q: typeof s.q === "string" ? s.q : undefined }),
   component: ProjectPage,
 });
@@ -244,6 +245,7 @@ function PreviewFrame({ doc, projectId }: { doc: string; projectId: string }) {
   }, [doc]);
 
   async function capture() {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
     const iframe = ref.current;
     const win = iframe?.contentWindow;
     const docEl = iframe?.contentDocument?.documentElement;
