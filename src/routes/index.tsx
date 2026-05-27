@@ -206,7 +206,7 @@ function Home() {
                 <Link to="/project/$id" params={{ id: p.id }} className="block">
                   <div className="relative aspect-[5/3] w-full overflow-hidden border-b border-border bg-background">
                     <img
-                      src={generateThumbnail(p)}
+                      src={p.thumbnail || generateThumbnail(p)}
                       alt=""
                       className="h-full w-full object-cover transition group-hover:scale-[1.02]"
                     />
