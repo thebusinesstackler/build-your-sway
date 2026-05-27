@@ -25,14 +25,24 @@ export function composePreview(files: FileMap): string {
 
   const htmlEntry =
     files["index.html"] ??
-    Object.entries(files).find(([p]) => p.endsWith(".html"))?.[1] ??
-    `<!doctype html><html><body><div id="app"></div></body></html>`;
+    Object.entries(files).find(([p]) => p.endsWith(".html"))?.[1];
+
+  // No runnable HTML/JS (e.g. a TS-only import from GitHub) — show a helpful
+  // message instead of a blank iframe so the user knows the files imported.
+  if (!htmlEntry && jsFiles.length === 0) {
+    return emptyDoc(
+      `${entries.length} file${entries.length === 1 ? "" : "s"} imported — no index.html or JS to preview. Open the Code tab to browse them.`,
+    );
+  }
+
+  const htmlBase =
+    htmlEntry ?? `<!doctype html><html><body><div id="app"></div></body></html>`;
 
   const inlineCss = cssFiles.map(([, c]) => c).join("\n\n");
   const inlineJs = jsFiles.map(([p, c]) => `// ---- ${p} ----\n${c}`).join("\n\n");
 
   // Strip local <link rel="stylesheet"> and <script src="..."> references
-  let doc = htmlEntry
+  let doc = htmlBase
     .replace(/<link[^>]+rel=["']stylesheet["'][^>]*>/gi, "")
     .replace(/<script[^>]*\ssrc=["'](?!https?:|\/\/)[^"']+["'][^>]*><\/script>/gi, "");
 
