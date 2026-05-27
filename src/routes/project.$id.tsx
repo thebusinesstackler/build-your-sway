@@ -120,16 +120,20 @@ function ProjectPage() {
           <span className="text-muted-foreground">/</span>
           <span className="max-w-[40ch] truncate text-sm">{project.name}</span>
         </Link>
-        <button
-          onClick={() => {
-            const blob = new Blob([previewDoc], { type: "text/html" });
-            window.open(URL.createObjectURL(blob), "_blank");
-          }}
-          className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
-        >
-          <ExternalLink className="h-3 w-3" /> Open
-        </button>
+        <div className="flex items-center gap-2">
+          <PushToGithub project={project} />
+          <button
+            onClick={() => {
+              const blob = new Blob([previewDoc], { type: "text/html" });
+              window.open(URL.createObjectURL(blob), "_blank");
+            }}
+            className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <ExternalLink className="h-3 w-3" /> Open
+          </button>
+        </div>
       </header>
+
 
       <div className="grid min-h-0 flex-1 grid-cols-[320px_240px_1fr]">
         {/* Chat */}
