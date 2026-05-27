@@ -167,3 +167,10 @@ export function restoreTask(id: string, taskId: string) {
   p.files = { ...(task.filesAfter ?? task.filesBefore) };
   writeProject(p);
 }
+
+export function setThumbnail(id: string, thumbnail: string) {
+  const p = getProject(id);
+  if (!p) return;
+  p.thumbnail = thumbnail;
+  writeProject(p);
+}
