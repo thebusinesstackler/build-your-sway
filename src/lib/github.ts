@@ -106,71 +106,29 @@ export async function importGithubRepo(
   parsed: ParsedRepo,
   onProgress?: (p: ImportProgress) => void,
 ): Promise<{ files: Record<string, string>; branch: string }> {
-  const { owner, repo } = parsed;
-  let branch = parsed.branch;
-
-  if (!branch) {
-    const metaRes = await fetch(`https://api.github.com/repos/${owner}/${repo}`);
-    if (!metaRes.ok) throw new Error(`Repo not found: ${owner}/${repo}`);
-    const meta = await metaRes.json();
-    branch = meta.default_branch as string;
+  // Delegate the whole import to the server function, which has the
+  // GITHUB_TOKEN (5000 req/hr, private repo access) and avoids browser
+  // CORS + rate-limit drops.
+  onProgress?.({ total: 0, loaded: 0, current: "Contacting GitHub…" });
+  const { importRepoServer } = await import("./github.functions");
+  const res = await importRepoServer({
+    data: {
+      owner: parsed.owner,
+      repo: parsed.repo,
+      branch: parsed.branch,
+      subdir: parsed.subdir,
+    },
+  });
+  onProgress?.({ total: res.total, loaded: res.loaded });
+  if (res.failed) {
+    console.warn(`[github import] ${res.failed} files failed after retries`);
   }
-
-  const treeRes = await fetch(
-    `https://api.github.com/repos/${owner}/${repo}/git/trees/${branch}?recursive=1`,
-  );
-  if (!treeRes.ok) throw new Error(`Could not load tree for ${branch}`);
-  const tree = await treeRes.json();
-  if (tree.truncated) {
-    console.warn("GitHub tree truncated — large repos may be incomplete");
+  if (res.truncated) {
+    console.warn("[github import] tree truncated by GitHub (very large repo)");
   }
-
-  let entries = (tree.tree as Array<{ path: string; type: string; size: number }>)
-    .filter((e) => e.type === "blob")
-    .filter((e) => isTextPath(e.path))
-    .filter((e) => (e.size ?? 0) <= MAX_FILE_BYTES);
-
-  if (parsed.subdir) {
-    const prefix = parsed.subdir.replace(/\/$/, "") + "/";
-    entries = entries
-      .filter((e) => e.path.startsWith(prefix))
-      .map((e) => ({ ...e, path: e.path.slice(prefix.length) }));
-  }
-
-  entries = entries.slice(0, MAX_TOTAL_FILES);
-
-  const files: Record<string, string> = {};
-  let loaded = 0;
-  const total = entries.length;
-  onProgress?.({ total, loaded });
-
-  // Limited concurrency with retries to avoid silently dropping files
-  const concurrency = 8;
-  let idx = 0;
-  const failed: string[] = [];
-  async function worker() {
-    while (idx < entries.length) {
-      const e = entries[idx++];
-      const rawPath = parsed.subdir ? `${parsed.subdir}/${e.path}` : e.path;
-      const r = await fetchWithRetry(
-        `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${rawPath}`,
-      );
-      if (r) {
-        files[e.path] = await r.text();
-      } else {
-        failed.push(e.path);
-      }
-      loaded++;
-      onProgress?.({ total, loaded, current: e.path });
-    }
-  }
-  await Promise.all(Array.from({ length: concurrency }, () => worker()));
-  if (failed.length) {
-    console.warn(`[github import] ${failed.length} files failed after retries`, failed.slice(0, 20));
-  }
-
-  return { files, branch: branch! };
+  return { files: res.files, branch: res.branch };
 }
+
 
 export function projectFromRepo(
   parsed: ParsedRepo,
