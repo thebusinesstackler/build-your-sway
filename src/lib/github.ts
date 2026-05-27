@@ -53,10 +53,19 @@ const TEXT_EXT = new Set([
   "sass", "less", "md", "mdx", "txt", "yml", "yaml", "toml", "xml", "svg",
   "vue", "svelte", "astro", "py", "rb", "go", "rs", "java", "kt", "swift",
   "c", "h", "cpp", "hpp", "cs", "php", "sh", "bash", "zsh", "env", "gitignore",
-  "prettierrc", "eslintrc", "lock",
+  "prettierrc", "eslintrc", "lock", "map", "graphql", "gql", "sql", "csv",
+  "ini", "conf", "config", "babelrc", "npmrc", "nvmrc", "editorconfig",
+  "dockerfile", "dockerignore", "log", "patch", "diff", "lua", "dart",
+  "ex", "exs", "erl", "scala", "clj", "fs", "ml", "vim", "el", "tex",
 ]);
-const MAX_FILE_BYTES = 200_000; // 200KB per file
-const MAX_TOTAL_FILES = 400;
+const BINARY_SKIP_EXT = new Set([
+  "png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "tiff", "avif",
+  "mp4", "mov", "webm", "mp3", "wav", "ogg", "flac",
+  "zip", "tar", "gz", "rar", "7z", "pdf", "exe", "dll", "so", "dylib",
+  "ttf", "otf", "woff", "woff2", "eot",
+]);
+const MAX_FILE_BYTES = 1_500_000; // 1.5MB per file
+const MAX_TOTAL_FILES = 5000;
 
 function isTextPath(path: string) {
   const name = path.split("/").pop() || "";
