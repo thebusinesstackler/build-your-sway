@@ -4,24 +4,34 @@ import {
   Sparkles,
   Send,
   Loader2,
-  FileCode2,
   Eye,
   Code2,
   RotateCcw,
   ExternalLink,
   Github,
   Check,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Download,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
-import { addMessage, completeTask, failTask, restoreTask, setSitePreview, setThumbnail, startTask } from "@/lib/store";
+import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
+import {
+  addMessage,
+  completeTask,
+  failTask,
+  restoreTask,
+  saveProject,
+  setSitePreview,
+  setThumbnail,
+  startTask,
+} from "@/lib/store";
 import { useProject } from "@/lib/useProject";
 import { generate } from "@/lib/generate";
 import { composePreview } from "@/lib/preview";
-import { getSitePreview, pushRepoServer } from "@/lib/github.functions";
+import { getSitePreview, importRepoServer, pushRepoServer } from "@/lib/github.functions";
+import { FileTree } from "@/components/file-tree";
+import { CodeEditor } from "@/components/code-editor";
+import { ConnectGithubButton } from "@/components/connect-github-button";
 import type { Project, Task } from "@/lib/types";
-
 
 export const Route = createFileRoute("/project/$id")({
   ssr: false,
@@ -35,36 +45,25 @@ function ProjectPage() {
   const project = useProject(id);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<"preview" | "code">("preview");
+  const [view, setView] = useState<"preview" | "code">("code");
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [autoSent, setAutoSent] = useState(false);
-  const [filesCollapsed, setFilesCollapsed] = useState(false);
-  useEffect(() => {
-    if (typeof window === "undefined" || !project) return;
-    const v = localStorage.getItem(`sway:filesCollapsed:${project.id}`);
-    if (v === "1") setFilesCollapsed(true);
-  }, [project?.id]);
-  useEffect(() => {
-    if (typeof window === "undefined" || !project) return;
-    localStorage.setItem(`sway:filesCollapsed:${project.id}`, filesCollapsed ? "1" : "0");
-  }, [filesCollapsed, project?.id]);
+  const [reimporting, setReimporting] = useState(false);
   const [detectingSite, setDetectingSite] = useState(false);
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [urlInput, setUrlInput] = useState("");
+
   const saveLiveUrl = (raw: string) => {
     if (!project) return;
     let url = raw.trim();
     if (!url) return;
     if (!/^https?:\/\//i.test(url)) url = "https://" + url;
-    try {
-      new URL(url);
-    } catch {
-      return;
-    }
+    try { new URL(url); } catch { return; }
     setSitePreview(project.id, url, null);
     setShowUrlInput(false);
     setUrlInput("");
   };
+
   const detectSite = async () => {
     if (!project?.githubOwner || !project?.githubRepo) return;
     setDetectingSite(true);
@@ -72,20 +71,40 @@ function ProjectPage() {
       const r = await getSitePreview({
         data: { owner: project.githubOwner, repo: project.githubRepo },
       });
-      if (r.siteUrl) {
-        setSitePreview(project.id, r.siteUrl, r.screenshotUrl);
-      } else {
-        // Nothing auto-detected — open the manual entry.
-        setShowUrlInput(true);
-      }
-    } catch (e) {
-      console.error("[site-preview] detect failed", e);
+      if (r.siteUrl) setSitePreview(project.id, r.siteUrl, r.screenshotUrl);
+      else setShowUrlInput(true);
+    } catch {
       setShowUrlInput(true);
     } finally {
       setDetectingSite(false);
     }
   };
-  // Auto-detect once for imported repos that don't have a live URL yet.
+
+  const reimport = async () => {
+    if (!project?.githubOwner || !project?.githubRepo) return;
+    setReimporting(true);
+    try {
+      const res = await importRepoServer({
+        data: { owner: project.githubOwner, repo: project.githubRepo },
+      });
+      const updated: Project = {
+        ...project,
+        files: res.files,
+        envFilesFound: res.envFilesFound,
+        updatedAt: Date.now(),
+      };
+      saveProject(updated);
+      addMessage(project.id, {
+        role: "system",
+        content: `Reimported ${Object.keys(res.files).length} files from github.com/${project.githubOwner}/${project.githubRepo}@${res.branch}`,
+      });
+    } catch (e: any) {
+      addMessage(project.id, { role: "system", content: `Reimport failed: ${e?.message ?? e}` });
+    } finally {
+      setReimporting(false);
+    }
+  };
+
   useEffect(() => {
     if (!project) return;
     if (!project.githubOwner || !project.githubRepo) return;
@@ -99,29 +118,21 @@ function ProjectPage() {
   const fileList = useMemo(() => Object.keys(files).sort(), [files]);
 
   useEffect(() => {
-    if (!activeFile && fileList.length > 0) setActiveFile(fileList[0]);
+    if (!activeFile && fileList.length > 0) {
+      const preferred =
+        fileList.find((p) => p === "README.md") ??
+        fileList.find((p) => p === "package.json") ??
+        fileList.find((p) => p.endsWith("index.html")) ??
+        fileList[0];
+      setActiveFile(preferred);
+    }
     if (activeFile && !files[activeFile] && fileList.length > 0) setActiveFile(fileList[0]);
   }, [fileList, activeFile, files]);
-
-  // If the project has files but nothing the iframe can render, default to Code view.
-  const previewable =
-    fileList.some((p) => p.endsWith(".html")) ||
-    fileList.some((p) => p.endsWith(".js") || p.endsWith(".mjs"));
-  const [viewChosen, setViewChosen] = useState(false);
-  useEffect(() => {
-    if (!viewChosen && fileList.length > 0 && !previewable) {
-      setView("code");
-      setViewChosen(true);
-    }
-  }, [viewChosen, fileList.length, previewable]);
 
   const pageList = useMemo(() => fileList.filter((p) => p.endsWith(".html")), [fileList]);
   const [activePage, setActivePage] = useState<string | null>(null);
   useEffect(() => {
-    if (pageList.length === 0) {
-      if (activePage !== null) setActivePage(null);
-      return;
-    }
+    if (pageList.length === 0) { if (activePage !== null) setActivePage(null); return; }
     if (!activePage || !pageList.includes(activePage)) {
       const preferred =
         pageList.find((p) => p === "index.html") ??
@@ -131,6 +142,9 @@ function ProjectPage() {
     }
   }, [pageList, activePage]);
   const previewDoc = useMemo(() => composePreview(files, activePage ?? undefined), [files, activePage]);
+
+  const previewable =
+    fileList.some((p) => p.endsWith(".html")) || !!project?.siteUrl || !!project?.screenshotUrl;
 
   async function send(text: string) {
     const trimmed = text.trim();
@@ -179,9 +193,7 @@ function ProjectPage() {
     return (
       <div className="flex h-screen items-center justify-center bg-background text-muted-foreground">
         Project not found.
-        <Link to="/" className="ml-2 underline">
-          Go home
-        </Link>
+        <Link to="/" className="ml-2 underline">Go home</Link>
       </div>
     );
   }
@@ -198,6 +210,18 @@ function ProjectPage() {
           <span className="max-w-[40ch] truncate text-sm">{project.name}</span>
         </Link>
         <div className="flex items-center gap-2">
+          <ConnectGithubButton />
+          {project.githubOwner && project.githubRepo && (
+            <button
+              onClick={reimport}
+              disabled={reimporting}
+              className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
+              title="Re-fetch files from GitHub"
+            >
+              {reimporting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
+              {reimporting ? "Importing…" : "Reimport"}
+            </button>
+          )}
           <PushToGithub project={project} />
           <button
             onClick={() => {
@@ -211,237 +235,190 @@ function ProjectPage() {
         </div>
       </header>
 
-
       {project.envFilesFound && project.envFilesFound.length > 0 && (
         <div className="border-b border-border bg-amber-500/5 px-4 py-1.5 text-[11px] text-amber-300/90">
           Imported {project.envFilesFound.length} env file(s): <code className="font-mono">{project.envFilesFound.join(", ")}</code>.
-          Real secrets are usually gitignored — paste them into <code className="font-mono">.env</code> in the file panel.
+          Real secrets are usually gitignored — paste them into <code className="font-mono">.env</code>.
         </div>
       )}
 
-      <div
-        className="flex min-h-0 flex-1"
-      >
-        {/* Chat — fixed */}
-        <aside className="flex h-full min-h-0 w-[320px] shrink-0 flex-col border-r border-border bg-[var(--color-panel)]">
-          <ChatPane
-            messages={project.messages}
-            tasks={project.tasks}
-            busy={busy}
-            onRestore={(taskId) => restoreTask(project.id, taskId)}
-          />
-          <div className="border-t border-border p-3">
-            <div className="rounded-md border border-border bg-background focus-within:border-primary/50">
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    send(input);
-                  }
-                }}
-                placeholder={busy ? "Working…" : "Ask for a change…"}
-                disabled={busy}
-                className="w-full resize-none bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground/60"
-                rows={2}
-              />
-              <div className="flex items-center justify-between px-2 pb-1.5">
-                <span className="text-[10px] text-muted-foreground">↵ send · ⇧↵ newline</span>
-                <button
-                  onClick={() => send(input)}
-                  disabled={busy || !input.trim()}
-                  className="inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-xs font-medium text-primary-foreground disabled:opacity-40"
-                >
-                  {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
-                </button>
+      <PanelGroup direction="horizontal" className="flex min-h-0 flex-1">
+        <Panel defaultSize={22} minSize={15} maxSize={40} className="flex h-full min-h-0">
+          <aside className="flex h-full min-h-0 w-full flex-col border-r border-border bg-[var(--color-panel)]">
+            <ChatPane
+              messages={project.messages}
+              tasks={project.tasks}
+              busy={busy}
+              onRestore={(taskId) => restoreTask(project.id, taskId)}
+            />
+            <div className="border-t border-border p-3">
+              <div className="rounded-md border border-border bg-background focus-within:border-primary/50">
+                <textarea
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); }
+                  }}
+                  placeholder={busy ? "Working…" : "Ask for a change…"}
+                  disabled={busy}
+                  className="w-full resize-none bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground/60"
+                  rows={2}
+                />
+                <div className="flex items-center justify-between px-2 pb-1.5">
+                  <span className="text-[10px] text-muted-foreground">↵ send · ⇧↵ newline</span>
+                  <button
+                    onClick={() => send(input)}
+                    disabled={busy || !input.trim()}
+                    className="inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-xs font-medium text-primary-foreground disabled:opacity-40"
+                  >
+                    {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        </aside>
+          </aside>
+        </Panel>
 
-        {/* Files — collapsible */}
-        <section
-          className={`flex h-full min-h-0 shrink-0 flex-col border-r border-border bg-[var(--color-panel)] transition-[width] duration-150 ${
-            filesCollapsed ? "w-9" : "w-[240px]"
-          }`}
-        >
-          <div className="flex items-center gap-2 border-b border-border px-2 py-2 text-xs text-muted-foreground">
-            <button
-              onClick={() => setFilesCollapsed((v) => !v)}
-              className="rounded p-0.5 hover:bg-accent hover:text-foreground"
-              title={filesCollapsed ? "Expand files" : "Collapse files"}
-              aria-label={filesCollapsed ? "Expand files" : "Collapse files"}
-            >
-              {filesCollapsed ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
-            </button>
-            {!filesCollapsed && (
-              <>
-                <FileCode2 className="h-3.5 w-3.5" />
-                <span className="font-medium uppercase tracking-wide text-[10px]">Files</span>
-                <span className="ml-auto rounded bg-accent px-1.5 py-0.5 text-[10px] text-foreground">
-                  {fileList.length}
-                </span>
-              </>
-            )}
-          </div>
-          {!filesCollapsed && (
+        <PanelResizeHandle className="w-px bg-border hover:bg-primary/40 data-[resize-handle-state=drag]:bg-primary/60" />
+
+        <Panel defaultSize={18} minSize={10} maxSize={40} collapsible collapsedSize={0} className="flex h-full min-h-0">
+          <section className="flex h-full min-h-0 w-full flex-col bg-[var(--color-panel)] border-r border-border">
+            <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-[10px] uppercase tracking-wide text-muted-foreground">
+              <span className="font-medium">Explorer</span>
+              <span className="ml-auto rounded bg-accent px-1.5 py-0.5 text-foreground">{fileList.length}</span>
+            </div>
             <div className="flex-1 overflow-y-auto py-1">
               {fileList.length === 0 ? (
-                <div className="px-3 py-4 text-[11px] text-muted-foreground">No files yet</div>
+                <div className="space-y-2 px-3 py-4 text-[11px] text-muted-foreground">
+                  <p>No files yet.</p>
+                  {project.githubOwner && project.githubRepo && (
+                    <button
+                      onClick={reimport}
+                      disabled={reimporting}
+                      className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-1 text-[11px] hover:bg-accent disabled:opacity-50"
+                    >
+                      {reimporting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
+                      Import from GitHub
+                    </button>
+                  )}
+                </div>
               ) : (
-                fileList.map((p) => (
-                  <button
-                    key={p}
-                    onClick={() => setActiveFile(p)}
-                    className={`block w-full truncate px-3 py-1 text-left font-mono text-[11px] ${
-                      activeFile === p
-                        ? "bg-accent text-foreground"
-                        : "text-muted-foreground hover:bg-accent/50"
-                    }`}
-                    title={p}
-                  >
-                    {p}
-                  </button>
-                ))
+                <FileTree files={fileList} activePath={activeFile} onSelect={setActiveFile} />
               )}
             </div>
-          )}
-        </section>
+          </section>
+        </Panel>
 
-        {/* Preview / Code */}
-        <section className="flex h-full min-h-0 flex-1 flex-col">
-          <div className="flex items-center gap-1 border-b border-border bg-[var(--color-panel)] px-3 py-2">
-            <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-xs">
-              <button
-                onClick={() => setView("preview")}
-                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 ${
-                  view === "preview" ? "bg-accent text-foreground" : "text-muted-foreground"
-                }`}
-              >
-                <Eye className="h-3 w-3" /> Preview
-              </button>
-              <button
-                onClick={() => setView("code")}
-                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 ${
-                  view === "code" ? "bg-accent text-foreground" : "text-muted-foreground"
-                }`}
-              >
-                <Code2 className="h-3 w-3" /> {activeFile ? "File" : "HTML"}
-              </button>
-            </div>
-            <div className="ml-auto flex items-center gap-2">
-              {showUrlInput && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    saveLiveUrl(urlInput);
-                  }}
-                  className="flex items-center gap-1"
-                >
-                  <input
-                    autoFocus
-                    value={urlInput}
-                    onChange={(e) => setUrlInput(e.target.value)}
-                    placeholder="https://your-app.vercel.app"
-                    className="w-[260px] rounded border border-border bg-background px-2 py-1 text-[11px] outline-none focus:border-primary/60"
-                  />
-                  <button
-                    type="submit"
-                    className="rounded border border-border bg-primary px-2 py-1 text-[11px] font-medium text-primary-foreground"
-                  >
-                    Save
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setShowUrlInput(false); setUrlInput(""); }}
-                    className="rounded px-1.5 py-1 text-[11px] text-muted-foreground hover:text-foreground"
-                  >
-                    Cancel
-                  </button>
-                </form>
-              )}
-              {!showUrlInput && project.githubOwner && project.githubRepo && !project.siteUrl && (
-                <button
-                  onClick={detectSite}
-                  disabled={detectingSite}
-                  className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-50"
-                  title="Detect the repo's live deployment URL"
-                >
-                  {detectingSite ? <Loader2 className="h-3 w-3 animate-spin" /> : <Eye className="h-3 w-3" />}
-                  {detectingSite ? "Detecting…" : "Detect live URL"}
-                </button>
-              )}
-              {!showUrlInput && (
-                <button
-                  onClick={() => { setUrlInput(project.siteUrl ?? ""); setShowUrlInput(true); }}
-                  className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
-                  title="Paste your deployed site URL to preview it here"
-                >
-                  {project.siteUrl ? "Change URL" : "Set live URL"}
-                </button>
-              )}
-              {project.siteUrl && (
-                <a
-                  href={project.siteUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 truncate rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
-                  title={project.siteUrl}
-                >
-                  <ExternalLink className="h-3 w-3" /> Open
-                </a>
-              )}
-            </div>
-          </div>
-          {view === "preview" && pageList.length > 0 && (
-            <div className="flex items-center gap-1 overflow-x-auto border-b border-border bg-background/40 px-2 py-1">
-              <span className="px-1 text-[10px] uppercase tracking-wide text-muted-foreground">Pages</span>
-              {pageList.map((p) => {
-                const label = p.replace(/^.*\//, "").replace(/\.html$/, "") || "index";
-                return (
-                  <button
-                    key={p}
-                    onClick={() => {
-                      setActivePage(p);
-                      setActiveFile(p);
-                    }}
-                    title={p}
-                    className={`shrink-0 rounded px-2 py-1 text-[11px] font-mono transition-colors ${
-                      activePage === p
-                        ? "bg-accent text-foreground"
-                        : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          <div className="min-h-0 flex-1 overflow-auto bg-background">
+        <PanelResizeHandle className="w-px bg-border hover:bg-primary/40 data-[resize-handle-state=drag]:bg-primary/60" />
 
-            {view === "preview" ? (
-              project.siteUrl || project.screenshotUrl ? (
-                <SitePreview project={project} />
-              ) : !previewable ? (
-                <NoPreviewHint
-                  hasGithub={!!(project.githubOwner && project.githubRepo)}
-                  onSetUrl={() => setShowUrlInput(true)}
-                  onDetect={detectSite}
-                  detecting={detectingSite}
-                />
-              ) : (
-                <PreviewFrame doc={previewDoc} projectId={project.id} />
-              )
-            ) : (
-              <pre className="h-full w-full overflow-auto p-3 font-mono text-[11px] text-foreground/90">
-                <code>{activeFile ? files[activeFile] : previewDoc}</code>
-              </pre>
+        <Panel defaultSize={60} minSize={30} className="flex h-full min-h-0">
+          <section className="flex h-full min-h-0 w-full flex-col">
+            <div className="flex items-center gap-1 border-b border-border bg-[var(--color-panel)] px-3 py-2">
+              <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-xs">
+                <button
+                  onClick={() => setView("code")}
+                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 ${view === "code" ? "bg-accent text-foreground" : "text-muted-foreground"}`}
+                >
+                  <Code2 className="h-3 w-3" /> Code
+                </button>
+                <button
+                  onClick={() => setView("preview")}
+                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 ${view === "preview" ? "bg-accent text-foreground" : "text-muted-foreground"}`}
+                >
+                  <Eye className="h-3 w-3" /> Preview
+                </button>
+              </div>
+              {view === "code" && activeFile && (
+                <span className="ml-2 truncate font-mono text-[11px] text-muted-foreground">{activeFile}</span>
+              )}
+              <div className="ml-auto flex items-center gap-2">
+                {showUrlInput && (
+                  <form
+                    onSubmit={(e) => { e.preventDefault(); saveLiveUrl(urlInput); }}
+                    className="flex items-center gap-1"
+                  >
+                    <input
+                      autoFocus
+                      value={urlInput}
+                      onChange={(e) => setUrlInput(e.target.value)}
+                      placeholder="https://your-app.vercel.app"
+                      className="w-[260px] rounded border border-border bg-background px-2 py-1 text-[11px] outline-none focus:border-primary/60"
+                    />
+                    <button type="submit" className="rounded border border-border bg-primary px-2 py-1 text-[11px] font-medium text-primary-foreground">Save</button>
+                    <button type="button" onClick={() => { setShowUrlInput(false); setUrlInput(""); }} className="rounded px-1.5 py-1 text-[11px] text-muted-foreground hover:text-foreground">Cancel</button>
+                  </form>
+                )}
+                {!showUrlInput && view === "preview" && project.githubOwner && project.githubRepo && !project.siteUrl && (
+                  <button
+                    onClick={detectSite}
+                    disabled={detectingSite}
+                    className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-50"
+                  >
+                    {detectingSite ? <Loader2 className="h-3 w-3 animate-spin" /> : <Eye className="h-3 w-3" />}
+                    {detectingSite ? "Detecting…" : "Detect live URL"}
+                  </button>
+                )}
+                {!showUrlInput && view === "preview" && (
+                  <button
+                    onClick={() => { setUrlInput(project.siteUrl ?? ""); setShowUrlInput(true); }}
+                    className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                  >
+                    {project.siteUrl ? "Change URL" : "Set live URL"}
+                  </button>
+                )}
+                {project.siteUrl && (
+                  <a href={project.siteUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 truncate rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground" title={project.siteUrl}>
+                    <ExternalLink className="h-3 w-3" /> Open
+                  </a>
+                )}
+              </div>
+            </div>
+
+            {view === "preview" && pageList.length > 0 && (
+              <div className="flex items-center gap-1 overflow-x-auto border-b border-border bg-background/40 px-2 py-1">
+                <span className="px-1 text-[10px] uppercase tracking-wide text-muted-foreground">Pages</span>
+                {pageList.map((p) => {
+                  const label = p.replace(/^.*\//, "").replace(/\.html$/, "") || "index";
+                  return (
+                    <button
+                      key={p}
+                      onClick={() => { setActivePage(p); setActiveFile(p); }}
+                      title={p}
+                      className={`shrink-0 rounded px-2 py-1 text-[11px] font-mono transition-colors ${
+                        activePage === p ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
             )}
-          </div>
-        </section>
-      </div>
+
+            <div className="min-h-0 flex-1 overflow-hidden bg-background">
+              {view === "preview" ? (
+                project.siteUrl || project.screenshotUrl ? (
+                  <SitePreview project={project} />
+                ) : !previewable ? (
+                  <NoPreviewHint
+                    hasGithub={!!(project.githubOwner && project.githubRepo)}
+                    onSetUrl={() => setShowUrlInput(true)}
+                    onDetect={detectSite}
+                    detecting={detectingSite}
+                  />
+                ) : (
+                  <PreviewFrame doc={previewDoc} projectId={project.id} />
+                )
+              ) : (
+                <CodeEditor
+                  path={activeFile}
+                  value={activeFile ? (files[activeFile] ?? "") : "// Select a file from the explorer"}
+                />
+              )}
+            </div>
+          </section>
+        </Panel>
+      </PanelGroup>
     </div>
   );
 }

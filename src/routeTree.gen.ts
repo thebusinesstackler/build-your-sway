@@ -9,9 +9,17 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ProjectIdRouteImport } from './routes/project.$id'
+import { Route as ApiGithubStartRouteImport } from './routes/api/github/start'
+import { Route as ApiGithubCallbackRouteImport } from './routes/api/github/callback'
 
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -22,35 +30,80 @@ const ProjectIdRoute = ProjectIdRouteImport.update({
   path: '/project/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiGithubStartRoute = ApiGithubStartRouteImport.update({
+  id: '/api/github/start',
+  path: '/api/github/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiGithubCallbackRoute = ApiGithubCallbackRouteImport.update({
+  id: '/api/github/callback',
+  path: '/api/github/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
   '/project/$id': typeof ProjectIdRoute
+  '/api/github/callback': typeof ApiGithubCallbackRoute
+  '/api/github/start': typeof ApiGithubStartRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
   '/project/$id': typeof ProjectIdRoute
+  '/api/github/callback': typeof ApiGithubCallbackRoute
+  '/api/github/start': typeof ApiGithubStartRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
   '/project/$id': typeof ProjectIdRoute
+  '/api/github/callback': typeof ApiGithubCallbackRoute
+  '/api/github/start': typeof ApiGithubStartRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/project/$id'
+  fullPaths:
+    | '/'
+    | '/login'
+    | '/project/$id'
+    | '/api/github/callback'
+    | '/api/github/start'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/project/$id'
-  id: '__root__' | '/' | '/project/$id'
+  to:
+    | '/'
+    | '/login'
+    | '/project/$id'
+    | '/api/github/callback'
+    | '/api/github/start'
+  id:
+    | '__root__'
+    | '/'
+    | '/login'
+    | '/project/$id'
+    | '/api/github/callback'
+    | '/api/github/start'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  LoginRoute: typeof LoginRoute
   ProjectIdRoute: typeof ProjectIdRoute
+  ApiGithubCallbackRoute: typeof ApiGithubCallbackRoute
+  ApiGithubStartRoute: typeof ApiGithubStartRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -65,12 +118,29 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/github/start': {
+      id: '/api/github/start'
+      path: '/api/github/start'
+      fullPath: '/api/github/start'
+      preLoaderRoute: typeof ApiGithubStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/github/callback': {
+      id: '/api/github/callback'
+      path: '/api/github/callback'
+      fullPath: '/api/github/callback'
+      preLoaderRoute: typeof ApiGithubCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  LoginRoute: LoginRoute,
   ProjectIdRoute: ProjectIdRoute,
+  ApiGithubCallbackRoute: ApiGithubCallbackRoute,
+  ApiGithubStartRoute: ApiGithubStartRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
