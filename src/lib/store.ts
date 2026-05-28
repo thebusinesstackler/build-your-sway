@@ -1,8 +1,18 @@
 import { nanoid } from "nanoid";
 import type { ChatMessage, FileMap, FileOp, Project, Task } from "./types";
+import { idbDelete, idbGetAll, idbPut } from "./idb";
 
-const INDEX_KEY = "sway:projects";
-const projectKey = (id: string) => `sway:project:${id}`;
+// Storage strategy:
+// - All reads are synchronous from an in-memory Map (keeps existing call sites).
+// - Writes update the Map + emit immediately, then persist to IndexedDB async.
+// - On first import, we hydrate from IndexedDB and migrate any pre-existing
+//   localStorage projects (one-time) so users don't lose data.
+
+const LS_INDEX_KEY = "sway:projects";
+const LS_PROJECT_KEY = (id: string) => `sway:project:${id}`;
+const LS_MIGRATED_FLAG = "sway:idb-migrated";
+
+const cache = new Map<string, Project>();
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
@@ -21,40 +31,89 @@ function isBrowser() {
   return typeof window !== "undefined";
 }
 
-export function listProjects(): Project[] {
+// ---------- Hydration + migration ----------
+
+let hydratePromise: Promise<void> | null = null;
+
+function migrateFromLocalStorage(): Project[] {
   if (!isBrowser()) return [];
+  if (localStorage.getItem(LS_MIGRATED_FLAG) === "1") return [];
+  const migrated: Project[] = [];
   try {
-    const ids: string[] = JSON.parse(localStorage.getItem(INDEX_KEY) || "[]");
-    return ids
-      .map((id) => getProject(id))
-      .filter((p): p is Project => p !== null)
-      .sort((a, b) => b.updatedAt - a.updatedAt);
+    const ids: string[] = JSON.parse(localStorage.getItem(LS_INDEX_KEY) || "[]");
+    for (const id of ids) {
+      const raw = localStorage.getItem(LS_PROJECT_KEY(id));
+      if (!raw) continue;
+      try {
+        migrated.push(JSON.parse(raw) as Project);
+      } catch {
+        // skip malformed
+      }
+    }
   } catch {
-    return [];
+    // ignore
   }
+  return migrated;
+}
+
+function finalizeMigration(migrated: Project[]) {
+  if (!isBrowser()) return;
+  try {
+    // Best-effort cleanup of old localStorage entries to free quota.
+    const ids: string[] = JSON.parse(localStorage.getItem(LS_INDEX_KEY) || "[]");
+    for (const id of ids) localStorage.removeItem(LS_PROJECT_KEY(id));
+    localStorage.removeItem(LS_INDEX_KEY);
+    localStorage.setItem(LS_MIGRATED_FLAG, "1");
+  } catch {
+    // ignore quota errors during cleanup
+  }
+  // Push migrated projects into IDB
+  for (const p of migrated) void idbPut(p);
+}
+
+export function hydrate(): Promise<void> {
+  if (!isBrowser()) return Promise.resolve();
+  if (hydratePromise) return hydratePromise;
+  hydratePromise = (async () => {
+    try {
+      const stored = await idbGetAll<Project>();
+      for (const p of stored) cache.set(p.id, p);
+      const migrated = migrateFromLocalStorage();
+      if (migrated.length) {
+        for (const p of migrated) {
+          if (!cache.has(p.id)) cache.set(p.id, p);
+        }
+        finalizeMigration(migrated);
+      }
+      emit();
+    } catch (e) {
+      console.error("[store] hydrate failed", e);
+    }
+  })();
+  return hydratePromise;
+}
+
+// Kick off hydration eagerly on the client.
+if (isBrowser()) void hydrate();
+
+// ---------- Reads (sync, from cache) ----------
+
+export function listProjects(): Project[] {
+  return Array.from(cache.values()).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 export function getProject(id: string): Project | null {
-  if (!isBrowser()) return null;
-  const raw = localStorage.getItem(projectKey(id));
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as Project;
-  } catch {
-    return null;
-  }
+  return cache.get(id) ?? null;
 }
 
+// ---------- Writes ----------
+
 function writeProject(p: Project) {
-  if (!isBrowser()) return;
   p.updatedAt = Date.now();
-  localStorage.setItem(projectKey(p.id), JSON.stringify(p));
-  const ids: string[] = JSON.parse(localStorage.getItem(INDEX_KEY) || "[]");
-  if (!ids.includes(p.id)) {
-    ids.push(p.id);
-    localStorage.setItem(INDEX_KEY, JSON.stringify(ids));
-  }
+  cache.set(p.id, p);
   emit();
+  // Persist asynchronously; surface errors to the console.
+  void idbPut(p).catch((e) => console.error("[store] idbPut failed", e));
 }
 
 export function createProject(name: string, description = ""): Project {
@@ -77,13 +136,10 @@ export function saveProject(p: Project) {
   writeProject(p);
 }
 
-
 export function deleteProject(id: string) {
-  if (!isBrowser()) return;
-  localStorage.removeItem(projectKey(id));
-  const ids: string[] = JSON.parse(localStorage.getItem(INDEX_KEY) || "[]");
-  localStorage.setItem(INDEX_KEY, JSON.stringify(ids.filter((x) => x !== id)));
+  cache.delete(id);
   emit();
+  void idbDelete(id).catch((e) => console.error("[store] idbDelete failed", e));
 }
 
 export function renameProject(id: string, name: string) {
@@ -124,7 +180,6 @@ export function completeTask(
   const p = getProject(id)!;
   const task = p.tasks.find((t) => t.id === taskId);
   if (!task) return;
-  // Apply file ops
   const next: FileMap = { ...p.files };
   for (const op of opts.fileOps) {
     if (op.type === "write") next[op.path] = op.content;
@@ -135,7 +190,6 @@ export function completeTask(
   task.summary = opts.summary;
   task.fileOps = opts.fileOps;
   task.filesAfter = next;
-  // Append assistant message
   p.messages.push({
     id: nanoid(8),
     role: "assistant",
