@@ -49,6 +49,22 @@ function ProjectPage() {
     localStorage.setItem(`sway:filesCollapsed:${project.id}`, filesCollapsed ? "1" : "0");
   }, [filesCollapsed, project?.id]);
   const [detectingSite, setDetectingSite] = useState(false);
+  const [showUrlInput, setShowUrlInput] = useState(false);
+  const [urlInput, setUrlInput] = useState("");
+  const saveLiveUrl = (raw: string) => {
+    if (!project) return;
+    let url = raw.trim();
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+    try {
+      new URL(url);
+    } catch {
+      return;
+    }
+    setSitePreview(project.id, url, null);
+    setShowUrlInput(false);
+    setUrlInput("");
+  };
   const detectSite = async () => {
     if (!project?.githubOwner || !project?.githubRepo) return;
     setDetectingSite(true);
@@ -56,9 +72,15 @@ function ProjectPage() {
       const r = await getSitePreview({
         data: { owner: project.githubOwner, repo: project.githubRepo },
       });
-      setSitePreview(project.id, r.siteUrl, r.screenshotUrl);
+      if (r.siteUrl) {
+        setSitePreview(project.id, r.siteUrl, r.screenshotUrl);
+      } else {
+        // Nothing auto-detected — open the manual entry.
+        setShowUrlInput(true);
+      }
     } catch (e) {
       console.error("[site-preview] detect failed", e);
+      setShowUrlInput(true);
     } finally {
       setDetectingSite(false);
     }
@@ -309,7 +331,37 @@ function ProjectPage() {
               </button>
             </div>
             <div className="ml-auto flex items-center gap-2">
-              {project.githubOwner && project.githubRepo && !project.siteUrl && (
+              {showUrlInput && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    saveLiveUrl(urlInput);
+                  }}
+                  className="flex items-center gap-1"
+                >
+                  <input
+                    autoFocus
+                    value={urlInput}
+                    onChange={(e) => setUrlInput(e.target.value)}
+                    placeholder="https://your-app.vercel.app"
+                    className="w-[260px] rounded border border-border bg-background px-2 py-1 text-[11px] outline-none focus:border-primary/60"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded border border-border bg-primary px-2 py-1 text-[11px] font-medium text-primary-foreground"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setShowUrlInput(false); setUrlInput(""); }}
+                    className="rounded px-1.5 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                  >
+                    Cancel
+                  </button>
+                </form>
+              )}
+              {!showUrlInput && project.githubOwner && project.githubRepo && !project.siteUrl && (
                 <button
                   onClick={detectSite}
                   disabled={detectingSite}
@@ -320,6 +372,15 @@ function ProjectPage() {
                   {detectingSite ? "Detecting…" : "Detect live URL"}
                 </button>
               )}
+              {!showUrlInput && (
+                <button
+                  onClick={() => { setUrlInput(project.siteUrl ?? ""); setShowUrlInput(true); }}
+                  className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                  title="Paste your deployed site URL to preview it here"
+                >
+                  {project.siteUrl ? "Change URL" : "Set live URL"}
+                </button>
+              )}
               {project.siteUrl && (
                 <a
                   href={project.siteUrl}
@@ -328,7 +389,7 @@ function ProjectPage() {
                   className="inline-flex items-center gap-1 truncate rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
                   title={project.siteUrl}
                 >
-                  <ExternalLink className="h-3 w-3" /> Open live site
+                  <ExternalLink className="h-3 w-3" /> Open
                 </a>
               )}
             </div>
@@ -361,8 +422,15 @@ function ProjectPage() {
           <div className="min-h-0 flex-1 overflow-auto bg-background">
 
             {view === "preview" ? (
-              !previewable && (project.siteUrl || project.screenshotUrl) ? (
+              project.siteUrl || project.screenshotUrl ? (
                 <SitePreview project={project} />
+              ) : !previewable ? (
+                <NoPreviewHint
+                  hasGithub={!!(project.githubOwner && project.githubRepo)}
+                  onSetUrl={() => setShowUrlInput(true)}
+                  onDetect={detectSite}
+                  detecting={detectingSite}
+                />
               ) : (
                 <PreviewFrame doc={previewDoc} projectId={project.id} />
               )
@@ -373,6 +441,53 @@ function ProjectPage() {
             )}
           </div>
         </section>
+      </div>
+    </div>
+  );
+}
+
+function NoPreviewHint({
+  hasGithub,
+  onSetUrl,
+  onDetect,
+  detecting,
+}: {
+  hasGithub: boolean;
+  onSetUrl: () => void;
+  onDetect: () => void;
+  detecting: boolean;
+}) {
+  return (
+    <div className="flex h-full w-full items-center justify-center p-6">
+      <div className="max-w-md rounded-lg border border-border bg-[var(--color-panel)] p-6 text-sm">
+        <h3 className="mb-2 text-base font-semibold text-foreground">This is a framework project</h3>
+        <p className="mb-4 text-muted-foreground">
+          React, Vite, and Next.js apps need a build step, so we can't run them inside the preview iframe.
+          Paste your deployed URL (Vercel, Netlify, GitHub Pages, Lovable, etc.) and we'll embed it here so
+          you can see your live app and request changes against it.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={onSetUrl}
+            className="rounded bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+          >
+            Paste live URL
+          </button>
+          {hasGithub && (
+            <button
+              onClick={onDetect}
+              disabled={detecting}
+              className="inline-flex items-center gap-1 rounded border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
+            >
+              {detecting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Eye className="h-3 w-3" />}
+              {detecting ? "Detecting…" : "Try auto-detect"}
+            </button>
+          )}
+        </div>
+        <p className="mt-4 text-[11px] text-muted-foreground">
+          Tip: your edits to files on the left are saved to the project and can be pushed back to GitHub
+          with the button in the top-right.
+        </p>
       </div>
     </div>
   );
