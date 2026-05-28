@@ -1,5 +1,6 @@
 import { nanoid } from "nanoid";
 import type { Project } from "./types";
+import { importRepoServer } from "./github.functions";
 
 export interface ParsedRepo {
   owner: string;
@@ -11,15 +12,11 @@ export interface ParsedRepo {
 export function parseGithubUrl(input: string): ParsedRepo | null {
   let url = (input || "").trim();
   if (!url) return null;
-
-  // Strip wrapping quotes/angle brackets sometimes copied along
   url = url.replace(/^[<"'\s]+|[>"'\s]+$/g, "");
 
-  // SSH form: git@github.com:owner/repo(.git)
   const ssh = url.match(/^git@github\.com:([^/]+)\/([^/]+?)(?:\.git)?\/?$/i);
   if (ssh) return { owner: ssh[1], repo: ssh[2] };
 
-  // Shorthand: owner/repo (no protocol, no extra slashes)
   const short = url.match(/^([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/);
   if (short && !url.includes("://") && !/^github\.com/i.test(url)) {
     return { owner: short[1], repo: short[2] };
@@ -47,55 +44,6 @@ export function parseGithubUrl(input: string): ParsedRepo | null {
   }
 }
 
-// Skip binary/heavy files when importing
-const TEXT_EXT = new Set([
-  "ts", "tsx", "js", "jsx", "mjs", "cjs", "json", "html", "htm", "css", "scss",
-  "sass", "less", "md", "mdx", "txt", "yml", "yaml", "toml", "xml", "svg",
-  "vue", "svelte", "astro", "py", "rb", "go", "rs", "java", "kt", "swift",
-  "c", "h", "cpp", "hpp", "cs", "php", "sh", "bash", "zsh", "env", "gitignore",
-  "prettierrc", "eslintrc", "lock", "map", "graphql", "gql", "sql", "csv",
-  "ini", "conf", "config", "babelrc", "npmrc", "nvmrc", "editorconfig",
-  "dockerfile", "dockerignore", "log", "patch", "diff", "lua", "dart",
-  "ex", "exs", "erl", "scala", "clj", "fs", "ml", "vim", "el", "tex",
-]);
-const BINARY_SKIP_EXT = new Set([
-  "png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "tiff", "avif",
-  "mp4", "mov", "webm", "mp3", "wav", "ogg", "flac",
-  "zip", "tar", "gz", "rar", "7z", "pdf", "exe", "dll", "so", "dylib",
-  "ttf", "otf", "woff", "woff2", "eot",
-]);
-const MAX_FILE_BYTES = 5_000_000; // 5MB per file
-const MAX_TOTAL_FILES = 20000;
-
-function isTextPath(path: string) {
-  const name = path.split("/").pop() || "";
-  // Always include dotfiles (.env, .gitignore, .npmrc, etc.) and extensionless
-  // files (README, LICENSE, Dockerfile, Makefile, etc.).
-  if (name.startsWith(".") || !name.includes(".")) return true;
-  const ext = name.split(".").pop()!.toLowerCase();
-  if (BINARY_SKIP_EXT.has(ext)) return false;
-  // Default-accept everything else; oversized files are filtered by byte size.
-  return TEXT_EXT.has(ext) || ext.length <= 8;
-}
-
-async function fetchWithRetry(url: string, attempts = 3): Promise<Response | null> {
-  for (let i = 0; i < attempts; i++) {
-    try {
-      const r = await fetch(url);
-      if (r.ok) return r;
-      // 403/429 = rate-limited; back off and retry
-      if (r.status === 403 || r.status === 429 || r.status >= 500) {
-        await new Promise((res) => setTimeout(res, 400 * (i + 1)));
-        continue;
-      }
-      return null;
-    } catch {
-      await new Promise((res) => setTimeout(res, 400 * (i + 1)));
-    }
-  }
-  return null;
-}
-
 export interface ImportProgress {
   total: number;
   loaded: number;
@@ -105,12 +53,8 @@ export interface ImportProgress {
 export async function importGithubRepo(
   parsed: ParsedRepo,
   onProgress?: (p: ImportProgress) => void,
-): Promise<{ files: Record<string, string>; branch: string }> {
-  // Delegate the whole import to the server function, which has the
-  // GITHUB_TOKEN (5000 req/hr, private repo access) and avoids browser
-  // CORS + rate-limit drops.
+): Promise<{ files: Record<string, string>; branch: string; envFilesFound: string[] }> {
   onProgress?.({ total: 0, loaded: 0, current: "Contacting GitHub…" });
-  const { importRepoServer } = await import("./github.functions");
   const res = await importRepoServer({
     data: {
       owner: parsed.owner,
@@ -120,13 +64,9 @@ export async function importGithubRepo(
     },
   });
   onProgress?.({ total: res.total, loaded: res.loaded });
-  if (res.failed) {
-    console.warn(`[github import] ${res.failed} files failed after retries`);
-  }
-  if (res.truncated) {
-    console.warn("[github import] tree truncated by GitHub (very large repo)");
-  }
-  return { files: res.files, branch: res.branch };
+  if (res.failed) console.warn(`[github import] ${res.failed} files failed after retries`);
+  if (res.truncated) console.warn("[github import] tree truncated by GitHub (very large repo)");
+  return { files: res.files, branch: res.branch, envFilesFound: res.envFilesFound };
 }
 
 
@@ -134,6 +74,7 @@ export function projectFromRepo(
   parsed: ParsedRepo,
   files: Record<string, string>,
   branch: string,
+  envFilesFound: string[] = [],
 ): Project {
   const now = Date.now();
   return {
@@ -150,6 +91,9 @@ export function projectFromRepo(
       },
     ],
     tasks: [],
+    githubOwner: parsed.owner,
+    githubRepo: parsed.repo,
+    envFilesFound,
     createdAt: now,
     updatedAt: now,
   };
