@@ -12,7 +12,7 @@ import type { FileMap } from "./types";
  * - Strip <link rel="stylesheet"> and <script src> referencing local files so
  *   we don't try to fetch unbundled resources.
  */
-export function composePreview(files: FileMap): string {
+export function composePreview(files: FileMap, entryPath?: string): string {
   const entries = Object.entries(files);
   if (entries.length === 0) {
     return emptyDoc("Your preview will appear here once the AI generates files.");
@@ -24,6 +24,7 @@ export function composePreview(files: FileMap): string {
     .sort(([a], [b]) => a.localeCompare(b));
 
   const htmlEntry =
+    (entryPath ? files[entryPath] : undefined) ??
     files["index.html"] ??
     files["dist/index.html"] ??
     files["build/index.html"] ??

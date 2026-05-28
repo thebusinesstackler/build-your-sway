@@ -93,7 +93,22 @@ function ProjectPage() {
     }
   }, [viewChosen, fileList.length, previewable]);
 
-  const previewDoc = useMemo(() => composePreview(files), [files]);
+  const pageList = useMemo(() => fileList.filter((p) => p.endsWith(".html")), [fileList]);
+  const [activePage, setActivePage] = useState<string | null>(null);
+  useEffect(() => {
+    if (pageList.length === 0) {
+      if (activePage !== null) setActivePage(null);
+      return;
+    }
+    if (!activePage || !pageList.includes(activePage)) {
+      const preferred =
+        pageList.find((p) => p === "index.html") ??
+        pageList.find((p) => p.endsWith("/index.html")) ??
+        pageList[0];
+      setActivePage(preferred);
+    }
+  }, [pageList, activePage]);
+  const previewDoc = useMemo(() => composePreview(files, activePage ?? undefined), [files, activePage]);
 
   async function send(text: string) {
     const trimmed = text.trim();
@@ -318,7 +333,33 @@ function ProjectPage() {
               )}
             </div>
           </div>
+          {view === "preview" && pageList.length > 0 && (
+            <div className="flex items-center gap-1 overflow-x-auto border-b border-border bg-background/40 px-2 py-1">
+              <span className="px-1 text-[10px] uppercase tracking-wide text-muted-foreground">Pages</span>
+              {pageList.map((p) => {
+                const label = p.replace(/^.*\//, "").replace(/\.html$/, "") || "index";
+                return (
+                  <button
+                    key={p}
+                    onClick={() => {
+                      setActivePage(p);
+                      setActiveFile(p);
+                    }}
+                    title={p}
+                    className={`shrink-0 rounded px-2 py-1 text-[11px] font-mono transition-colors ${
+                      activePage === p
+                        ? "bg-accent text-foreground"
+                        : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div className="min-h-0 flex-1 overflow-auto bg-background">
+
             {view === "preview" ? (
               !previewable && (project.siteUrl || project.screenshotUrl) ? (
                 <SitePreview project={project} />
