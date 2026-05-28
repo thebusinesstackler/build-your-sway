@@ -13,7 +13,7 @@ import {
   Download,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
-import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
+import { Group as PanelGroup, Panel, Separator as PanelResizeHandle } from "react-resizable-panels";
 import {
   addMessage,
   completeTask,
