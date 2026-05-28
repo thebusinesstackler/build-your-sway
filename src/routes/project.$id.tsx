@@ -49,6 +49,22 @@ function ProjectPage() {
     localStorage.setItem(`sway:filesCollapsed:${project.id}`, filesCollapsed ? "1" : "0");
   }, [filesCollapsed, project?.id]);
   const [detectingSite, setDetectingSite] = useState(false);
+  const [showUrlInput, setShowUrlInput] = useState(false);
+  const [urlInput, setUrlInput] = useState("");
+  const saveLiveUrl = (raw: string) => {
+    if (!project) return;
+    let url = raw.trim();
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+    try {
+      new URL(url);
+    } catch {
+      return;
+    }
+    setSitePreview(project.id, url, null);
+    setShowUrlInput(false);
+    setUrlInput("");
+  };
   const detectSite = async () => {
     if (!project?.githubOwner || !project?.githubRepo) return;
     setDetectingSite(true);
@@ -56,9 +72,15 @@ function ProjectPage() {
       const r = await getSitePreview({
         data: { owner: project.githubOwner, repo: project.githubRepo },
       });
-      setSitePreview(project.id, r.siteUrl, r.screenshotUrl);
+      if (r.siteUrl) {
+        setSitePreview(project.id, r.siteUrl, r.screenshotUrl);
+      } else {
+        // Nothing auto-detected — open the manual entry.
+        setShowUrlInput(true);
+      }
     } catch (e) {
       console.error("[site-preview] detect failed", e);
+      setShowUrlInput(true);
     } finally {
       setDetectingSite(false);
     }
