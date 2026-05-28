@@ -48,6 +48,30 @@ function ProjectPage() {
     if (typeof window === "undefined" || !project) return;
     localStorage.setItem(`sway:filesCollapsed:${project.id}`, filesCollapsed ? "1" : "0");
   }, [filesCollapsed, project?.id]);
+  const [detectingSite, setDetectingSite] = useState(false);
+  const detectSite = async () => {
+    if (!project?.githubOwner || !project?.githubRepo) return;
+    setDetectingSite(true);
+    try {
+      const r = await getSitePreview({
+        data: { owner: project.githubOwner, repo: project.githubRepo },
+      });
+      setSitePreview(project.id, r.siteUrl, r.screenshotUrl);
+    } catch (e) {
+      console.error("[site-preview] detect failed", e);
+    } finally {
+      setDetectingSite(false);
+    }
+  };
+  // Auto-detect once for imported repos that don't have a live URL yet.
+  useEffect(() => {
+    if (!project) return;
+    if (!project.githubOwner || !project.githubRepo) return;
+    if (project.siteUrl || project.screenshotUrl) return;
+    if (detectingSite) return;
+    void detectSite();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.id, project?.githubOwner, project?.githubRepo]);
 
   const files = project?.files ?? {};
   const fileList = useMemo(() => Object.keys(files).sort(), [files]);
