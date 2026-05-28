@@ -53,12 +53,52 @@ const TOOL = {
   },
 };
 
+// Models on the gateway cap at ~1M tokens of input. Reserve ~700k chars (~175k tokens)
+// for the files context so chat history + tool schema fit.
+const MAX_FILES_CONTEXT_CHARS = 700_000;
+const MAX_FILE_CHARS = 20_000;
+
+const SKIP_DIRS = [
+  "node_modules/", "dist/", "build/", ".next/", ".turbo/", ".cache/",
+  "coverage/", ".git/", ".lovable/", "supabase/.branches/",
+];
+const SKIP_EXT = /\.(png|jpe?g|gif|webp|svg|ico|mp3|mp4|mov|webm|wav|woff2?|ttf|otf|eot|pdf|zip|gz|tar|lock|map)$/i;
+const PRIORITY = /(^|\/)(index|app|main|layout|page|root)\.(html?|jsx?|tsx?|css)$|^package\.json$|^index\.html$/i;
+
+function filterFiles(files: Record<string, string>): [string, string][] {
+  const entries = Object.entries(files).filter(([path]) => {
+    if (SKIP_EXT.test(path)) return false;
+    if (SKIP_DIRS.some((d) => path.startsWith(d) || path.includes("/" + d))) return false;
+    return true;
+  });
+  entries.sort((a, b) => {
+    const pa = PRIORITY.test(a[0]) ? 0 : 1;
+    const pb = PRIORITY.test(b[0]) ? 0 : 1;
+    if (pa !== pb) return pa - pb;
+    return a[0].length - b[0].length;
+  });
+  return entries;
+}
+
 function buildFilesContext(files: Record<string, string>): string {
-  const entries = Object.entries(files);
+  const entries = filterFiles(files);
   if (entries.length === 0) return "(empty project — no files yet)";
   const out: string[] = [];
+  let total = 0;
+  let included = 0;
   for (const [path, content] of entries) {
-    out.push(`--- FILE: ${path} ---\n${content}`);
+    const body = content.length > MAX_FILE_CHARS
+      ? content.slice(0, MAX_FILE_CHARS) + `\n…[truncated ${content.length - MAX_FILE_CHARS} chars]`
+      : content;
+    const chunk = `--- FILE: ${path} ---\n${body}`;
+    if (total + chunk.length > MAX_FILES_CONTEXT_CHARS) break;
+    out.push(chunk);
+    total += chunk.length + 2;
+    included++;
+  }
+  const skipped = entries.length - included;
+  if (skipped > 0) {
+    out.push(`\n[${skipped} additional files omitted to stay within model context. Mention specific file paths to include them.]`);
   }
   return out.join("\n\n");
 }
