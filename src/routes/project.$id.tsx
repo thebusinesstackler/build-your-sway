@@ -331,7 +331,37 @@ function ProjectPage() {
               </button>
             </div>
             <div className="ml-auto flex items-center gap-2">
-              {project.githubOwner && project.githubRepo && !project.siteUrl && (
+              {showUrlInput && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    saveLiveUrl(urlInput);
+                  }}
+                  className="flex items-center gap-1"
+                >
+                  <input
+                    autoFocus
+                    value={urlInput}
+                    onChange={(e) => setUrlInput(e.target.value)}
+                    placeholder="https://your-app.vercel.app"
+                    className="w-[260px] rounded border border-border bg-background px-2 py-1 text-[11px] outline-none focus:border-primary/60"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded border border-border bg-primary px-2 py-1 text-[11px] font-medium text-primary-foreground"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setShowUrlInput(false); setUrlInput(""); }}
+                    className="rounded px-1.5 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                  >
+                    Cancel
+                  </button>
+                </form>
+              )}
+              {!showUrlInput && project.githubOwner && project.githubRepo && !project.siteUrl && (
                 <button
                   onClick={detectSite}
                   disabled={detectingSite}
@@ -342,6 +372,15 @@ function ProjectPage() {
                   {detectingSite ? "Detecting…" : "Detect live URL"}
                 </button>
               )}
+              {!showUrlInput && (
+                <button
+                  onClick={() => { setUrlInput(project.siteUrl ?? ""); setShowUrlInput(true); }}
+                  className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                  title="Paste your deployed site URL to preview it here"
+                >
+                  {project.siteUrl ? "Change URL" : "Set live URL"}
+                </button>
+              )}
               {project.siteUrl && (
                 <a
                   href={project.siteUrl}
@@ -350,7 +389,7 @@ function ProjectPage() {
                   className="inline-flex items-center gap-1 truncate rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
                   title={project.siteUrl}
                 >
-                  <ExternalLink className="h-3 w-3" /> Open live site
+                  <ExternalLink className="h-3 w-3" /> Open
                 </a>
               )}
             </div>
