@@ -293,21 +293,34 @@ function ProjectPage() {
                 <Code2 className="h-3 w-3" /> {activeFile ? "File" : "HTML"}
               </button>
             </div>
-            {project.siteUrl && (
-              <a
-                href={project.siteUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="ml-auto inline-flex items-center gap-1 truncate rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
-                title={project.siteUrl}
-              >
-                <ExternalLink className="h-3 w-3" /> Open live site
-              </a>
-            )}
+            <div className="ml-auto flex items-center gap-2">
+              {project.githubOwner && project.githubRepo && !project.siteUrl && (
+                <button
+                  onClick={detectSite}
+                  disabled={detectingSite}
+                  className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-50"
+                  title="Detect the repo's live deployment URL"
+                >
+                  {detectingSite ? <Loader2 className="h-3 w-3 animate-spin" /> : <Eye className="h-3 w-3" />}
+                  {detectingSite ? "Detecting…" : "Detect live URL"}
+                </button>
+              )}
+              {project.siteUrl && (
+                <a
+                  href={project.siteUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 truncate rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                  title={project.siteUrl}
+                >
+                  <ExternalLink className="h-3 w-3" /> Open live site
+                </a>
+              )}
+            </div>
           </div>
           <div className="min-h-0 flex-1 overflow-auto bg-background">
             {view === "preview" ? (
-              !previewable && project.screenshotUrl ? (
+              !previewable && (project.siteUrl || project.screenshotUrl) ? (
                 <SitePreview project={project} />
               ) : (
                 <PreviewFrame doc={previewDoc} projectId={project.id} />
