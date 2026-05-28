@@ -15,11 +15,11 @@ import {
   PanelLeftOpen,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
-import { addMessage, completeTask, failTask, restoreTask, setThumbnail, startTask } from "@/lib/store";
+import { addMessage, completeTask, failTask, restoreTask, setSitePreview, setThumbnail, startTask } from "@/lib/store";
 import { useProject } from "@/lib/useProject";
 import { generate } from "@/lib/generate";
 import { composePreview } from "@/lib/preview";
-import { pushRepoServer } from "@/lib/github.functions";
+import { getSitePreview, pushRepoServer } from "@/lib/github.functions";
 import type { Project, Task } from "@/lib/types";
 
 
