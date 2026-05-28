@@ -446,6 +446,53 @@ function ProjectPage() {
   );
 }
 
+function NoPreviewHint({
+  hasGithub,
+  onSetUrl,
+  onDetect,
+  detecting,
+}: {
+  hasGithub: boolean;
+  onSetUrl: () => void;
+  onDetect: () => void;
+  detecting: boolean;
+}) {
+  return (
+    <div className="flex h-full w-full items-center justify-center p-6">
+      <div className="max-w-md rounded-lg border border-border bg-[var(--color-panel)] p-6 text-sm">
+        <h3 className="mb-2 text-base font-semibold text-foreground">This is a framework project</h3>
+        <p className="mb-4 text-muted-foreground">
+          React, Vite, and Next.js apps need a build step, so we can't run them inside the preview iframe.
+          Paste your deployed URL (Vercel, Netlify, GitHub Pages, Lovable, etc.) and we'll embed it here so
+          you can see your live app and request changes against it.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={onSetUrl}
+            className="rounded bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+          >
+            Paste live URL
+          </button>
+          {hasGithub && (
+            <button
+              onClick={onDetect}
+              disabled={detecting}
+              className="inline-flex items-center gap-1 rounded border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
+            >
+              {detecting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Eye className="h-3 w-3" />}
+              {detecting ? "Detecting…" : "Try auto-detect"}
+            </button>
+          )}
+        </div>
+        <p className="mt-4 text-[11px] text-muted-foreground">
+          Tip: your edits to files on the left are saved to the project and can be pushed back to GitHub
+          with the button in the top-right.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function SitePreview({ project }: { project: Project }) {
   const [iframeFailed, setIframeFailed] = useState(false);
   const [iframeLoaded, setIframeLoaded] = useState(false);
