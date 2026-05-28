@@ -93,7 +93,22 @@ function ProjectPage() {
     }
   }, [viewChosen, fileList.length, previewable]);
 
-  const previewDoc = useMemo(() => composePreview(files), [files]);
+  const pageList = useMemo(() => fileList.filter((p) => p.endsWith(".html")), [fileList]);
+  const [activePage, setActivePage] = useState<string | null>(null);
+  useEffect(() => {
+    if (pageList.length === 0) {
+      if (activePage !== null) setActivePage(null);
+      return;
+    }
+    if (!activePage || !pageList.includes(activePage)) {
+      const preferred =
+        pageList.find((p) => p === "index.html") ??
+        pageList.find((p) => p.endsWith("/index.html")) ??
+        pageList[0];
+      setActivePage(preferred);
+    }
+  }, [pageList, activePage]);
+  const previewDoc = useMemo(() => composePreview(files, activePage ?? undefined), [files, activePage]);
 
   async function send(text: string) {
     const trimmed = text.trim();
