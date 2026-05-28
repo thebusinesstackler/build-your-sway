@@ -22,7 +22,10 @@ const BINARY_SKIP = new Set([
 const MAX_FILE_BYTES = 5_000_000;
 const MAX_TOTAL_FILES = 20000;
 
+const ENV_RE = /(^|\/)\.env(\..+)?$/;
+
 function isTextPath(p: string) {
+  if (ENV_RE.test(p)) return true;
   const name = p.split("/").pop() || "";
   if (name.startsWith(".") || !name.includes(".")) return true;
   const ext = name.split(".").pop()!.toLowerCase();
@@ -83,7 +86,7 @@ export const importRepoServer = createServerFn({ method: "POST" })
       const headers: Record<string, string> = { "User-Agent": "lovable-app" };
       const token = process.env.GITHUB_TOKEN;
       if (token) headers.Authorization = `Bearer ${token}`;
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 4; i++) {
         try {
           const r = await fetch(url, { headers });
           if (r.ok) return await r.text();
@@ -102,12 +105,18 @@ export const importRepoServer = createServerFn({ method: "POST" })
     async function worker() {
       while (idx < entries.length) {
         const e = entries[idx++];
-        const content = await fetchOne(e.path);
-        if (content !== null) files[e.path] = content;
-        else failed.push(e.path);
+        try {
+          const content = await fetchOne(e.path);
+          if (content !== null) files[e.path] = content;
+          else failed.push(e.path);
+        } catch {
+          failed.push(e.path);
+        }
       }
     }
-    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+    await Promise.allSettled(Array.from({ length: concurrency }, () => worker()));
+
+    const envFilesFound = Object.keys(files).filter((p) => ENV_RE.test(p));
 
     return {
       files,
@@ -117,6 +126,7 @@ export const importRepoServer = createServerFn({ method: "POST" })
       failed: failed.length,
       truncated: tree.truncated,
       authed: !!process.env.GITHUB_TOKEN,
+      envFilesFound,
     };
   });
 
@@ -129,7 +139,6 @@ export interface PushInput {
 }
 
 function b64(s: string) {
-  // Handle UTF-8 safely
   if (typeof Buffer !== "undefined") return Buffer.from(s, "utf-8").toString("base64");
   return btoa(unescape(encodeURIComponent(s)));
 }
@@ -142,7 +151,6 @@ export const pushRepoServer = createServerFn({ method: "POST" })
     const { owner, repo, branch, message, files } = data;
     const headers = authHeaders();
 
-    // 1. Get latest commit SHA on branch
     const refRes = await fetch(
       `${API}/repos/${owner}/${repo}/git/ref/heads/${branch}`,
       { headers },
@@ -158,7 +166,6 @@ export const pushRepoServer = createServerFn({ method: "POST" })
     const parentCommit = (await commitRes.json()) as { tree: { sha: string } };
     const baseTreeSha = parentCommit.tree.sha;
 
-    // 2. Create blobs for each file
     const entries = Object.entries(files);
     const blobs: Array<{ path: string; sha: string }> = [];
     const concurrency = 8;
@@ -178,7 +185,6 @@ export const pushRepoServer = createServerFn({ method: "POST" })
     }
     await Promise.all(Array.from({ length: concurrency }, () => worker()));
 
-    // 3. Build a new tree
     const treeRes = await fetch(`${API}/repos/${owner}/${repo}/git/trees`, {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
@@ -195,7 +201,6 @@ export const pushRepoServer = createServerFn({ method: "POST" })
     if (!treeRes.ok) throw new Error(`Tree failed: ${treeRes.status}`);
     const newTree = (await treeRes.json()) as { sha: string };
 
-    // 4. Create the commit
     const newCommitRes = await fetch(`${API}/repos/${owner}/${repo}/git/commits`, {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
@@ -208,7 +213,6 @@ export const pushRepoServer = createServerFn({ method: "POST" })
     if (!newCommitRes.ok) throw new Error(`Commit failed: ${newCommitRes.status}`);
     const newCommit = (await newCommitRes.json()) as { sha: string };
 
-    // 5. Update branch ref
     const updateRes = await fetch(
       `${API}/repos/${owner}/${repo}/git/refs/heads/${branch}`,
       {
@@ -224,4 +228,77 @@ export const pushRepoServer = createServerFn({ method: "POST" })
       filesPushed: blobs.length,
       url: `https://github.com/${owner}/${repo}/commit/${newCommit.sha}`,
     };
+  });
+
+export interface SitePreviewInput {
+  owner: string;
+  repo: string;
+}
+
+async function tryFetchText(url: string, headers: Record<string, string>) {
+  try {
+    const r = await fetch(url, { headers });
+    if (r.ok) return await r.text();
+  } catch { /* ignore */ }
+  return null;
+}
+
+async function urlIsLive(url: string): Promise<boolean> {
+  try {
+    const r = await fetch(url, { method: "GET", redirect: "follow" });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+export const getSitePreview = createServerFn({ method: "POST" })
+  .inputValidator((d: SitePreviewInput) => d)
+  .handler(async ({ data }) => {
+    const { owner, repo } = data;
+    const headers = authHeaders();
+
+    // 1. Repo metadata: homepage field
+    const candidates: string[] = [];
+    const metaRes = await fetch(`${API}/repos/${owner}/${repo}`, { headers });
+    let defaultBranch = "main";
+    if (metaRes.ok) {
+      const meta = (await metaRes.json()) as { default_branch: string; homepage?: string };
+      defaultBranch = meta.default_branch || "main";
+      if (meta.homepage && /^https?:\/\//i.test(meta.homepage)) candidates.push(meta.homepage);
+    }
+
+    // 2. package.json#homepage
+    const rawHeaders: Record<string, string> = { "User-Agent": "lovable-app" };
+    const token = process.env.GITHUB_TOKEN;
+    if (token) rawHeaders.Authorization = `Bearer ${token}`;
+    const pkg = await tryFetchText(
+      `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/package.json`,
+      rawHeaders,
+    );
+    if (pkg) {
+      try {
+        const j = JSON.parse(pkg);
+        if (j.homepage && /^https?:\/\//i.test(j.homepage)) candidates.push(j.homepage);
+      } catch { /* ignore */ }
+    }
+
+    // 3. GitHub Pages default
+    candidates.push(`https://${owner}.github.io/${repo}/`);
+
+    // Pick first live one
+    let siteUrl: string | null = null;
+    for (const u of candidates) {
+      if (await urlIsLive(u)) { siteUrl = u; break; }
+    }
+
+    if (!siteUrl) {
+      return { siteUrl: null, screenshotUrl: null as string | null };
+    }
+
+    // Screenshot via microlink (no key needed for low volumes)
+    const shotApi = `https://api.microlink.io/?url=${encodeURIComponent(siteUrl)}&screenshot=true&meta=false&embed=screenshot.url`;
+    // Microlink returns a redirect to the actual image; we just return the API URL
+    // which the browser <img> can resolve directly.
+    return { siteUrl, screenshotUrl: shotApi };
   });
