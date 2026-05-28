@@ -338,18 +338,60 @@ function ProjectPage() {
 }
 
 function SitePreview({ project }: { project: Project }) {
+  const [iframeFailed, setIframeFailed] = useState(false);
+  const [iframeLoaded, setIframeLoaded] = useState(false);
+  const siteUrl = project.siteUrl;
+  const screenshotUrl = project.screenshotUrl;
+
+  // If the iframe hasn't reported `load` within 6s, assume X-Frame-Options/CSP
+  // blocked it and fall back to the screenshot.
+  useEffect(() => {
+    if (!siteUrl) return;
+    const t = setTimeout(() => {
+      if (!iframeLoaded) setIframeFailed(true);
+    }, 6000);
+    return () => clearTimeout(t);
+  }, [siteUrl, iframeLoaded]);
+
+  const showIframe = siteUrl && !iframeFailed;
+
   return (
     <div className="flex h-full w-full flex-col items-stretch bg-background">
       <div className="border-b border-border bg-[var(--color-panel)] px-3 py-1.5 text-[11px] text-muted-foreground">
-        Live screenshot of <a href={project.siteUrl!} target="_blank" rel="noreferrer" className="text-primary hover:underline">{project.siteUrl}</a> — edit files on the left and the preview will switch to your changes.
+        {siteUrl ? (
+          <>
+            {showIframe ? "Live preview of " : "Live screenshot of "}
+            <a href={siteUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+              {siteUrl}
+            </a>
+            {" — edit files on the left and the preview will switch to your changes."}
+          </>
+        ) : (
+          "Live screenshot — edit files on the left and the preview will switch to your changes."
+        )}
       </div>
-      <div className="flex flex-1 items-start justify-center overflow-auto bg-white p-4">
-        <img
-          src={project.screenshotUrl!}
-          alt={`Screenshot of ${project.siteUrl}`}
-          className="max-w-full rounded-md border border-border shadow-sm"
+      {showIframe ? (
+        <iframe
+          src={siteUrl}
+          title={`Live preview of ${siteUrl}`}
+          className="h-full w-full flex-1 border-0 bg-white"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+          onLoad={() => setIframeLoaded(true)}
+          onError={() => setIframeFailed(true)}
         />
-      </div>
+      ) : screenshotUrl ? (
+        <div className="flex flex-1 items-start justify-center overflow-auto bg-white p-4">
+          <img
+            src={screenshotUrl}
+            alt={siteUrl ? `Screenshot of ${siteUrl}` : "Live site screenshot"}
+            className="max-w-full rounded-md border border-border shadow-sm"
+          />
+        </div>
+      ) : (
+        <div className="flex flex-1 items-center justify-center p-4 text-sm text-muted-foreground">
+          No live preview available.
+        </div>
+      )}
     </div>
   );
 }
