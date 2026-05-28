@@ -35,6 +35,11 @@ export interface Project {
   messages: ChatMessage[];
   tasks: Task[];
   thumbnail?: string; // data URL, captured from the preview iframe
+  siteUrl?: string; // homepage URL discovered for imported repos
+  screenshotUrl?: string; // microlink screenshot of siteUrl
+  envFilesFound?: string[]; // .env* paths that came in from the repo
+  githubOwner?: string;
+  githubRepo?: string;
   createdAt: number;
   updatedAt: number;
 }
