@@ -1,9 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Sparkles, Plus, ArrowRight, Trash2, Clock, Github, Loader2 } from "lucide-react";
-import { createProject, deleteProject, saveProject } from "@/lib/store";
+import { createProject, deleteProject, saveProject, setSitePreview } from "@/lib/store";
 import { useProjects } from "@/lib/useProject";
 import { parseGithubUrl, importGithubRepo, projectFromRepo } from "@/lib/github";
+import { getSitePreview } from "@/lib/github.functions";
 import { generateThumbnail } from "@/lib/thumbnail";
 
 export const Route = createFileRoute("/")({
@@ -37,14 +38,18 @@ function Home() {
     setGhBusy(true);
     setGhProgress({ loaded: 0, total: 0 });
     try {
-      const { files, branch } = await importGithubRepo(parsed, (p) =>
+      const { files, branch, envFilesFound } = await importGithubRepo(parsed, (p) =>
         setGhProgress({ loaded: p.loaded, total: p.total }),
       );
       if (Object.keys(files).length === 0) {
         throw new Error("No importable text files found in this repo.");
       }
-      const project = projectFromRepo(parsed, files, branch);
+      const project = projectFromRepo(parsed, files, branch, envFilesFound);
       saveProject(project);
+      // Fire-and-forget: discover the live site and attach a screenshot thumbnail.
+      getSitePreview({ data: { owner: parsed.owner, repo: parsed.repo } })
+        .then((r) => setSitePreview(project.id, r.siteUrl, r.screenshotUrl))
+        .catch(() => { /* non-fatal */ });
       navigate({ to: "/project/$id", params: { id: project.id } });
     } catch (e) {
       setGhError(e instanceof Error ? e.message : "Import failed");

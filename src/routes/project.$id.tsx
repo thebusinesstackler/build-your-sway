@@ -11,12 +11,15 @@ import {
   ExternalLink,
   Github,
   Check,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { addMessage, completeTask, failTask, restoreTask, setThumbnail, startTask } from "@/lib/store";
 import { useProject } from "@/lib/useProject";
 import { generate } from "@/lib/generate";
 import { composePreview } from "@/lib/preview";
+import { pushRepoServer } from "@/lib/github.functions";
 import type { Project, Task } from "@/lib/types";
 
 
@@ -35,6 +38,16 @@ function ProjectPage() {
   const [view, setView] = useState<"preview" | "code">("preview");
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [autoSent, setAutoSent] = useState(false);
+  const [filesCollapsed, setFilesCollapsed] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || !project) return;
+    const v = localStorage.getItem(`sway:filesCollapsed:${project.id}`);
+    if (v === "1") setFilesCollapsed(true);
+  }, [project?.id]);
+  useEffect(() => {
+    if (typeof window === "undefined" || !project) return;
+    localStorage.setItem(`sway:filesCollapsed:${project.id}`, filesCollapsed ? "1" : "0");
+  }, [filesCollapsed, project?.id]);
 
   const files = project?.files ?? {};
   const fileList = useMemo(() => Object.keys(files).sort(), [files]);
@@ -138,9 +151,18 @@ function ProjectPage() {
       </header>
 
 
-      <div className="grid min-h-0 flex-1 grid-cols-[320px_240px_1fr]">
-        {/* Chat */}
-        <aside className="flex h-full min-h-0 flex-col border-r border-border bg-[var(--color-panel)]">
+      {project.envFilesFound && project.envFilesFound.length > 0 && (
+        <div className="border-b border-border bg-amber-500/5 px-4 py-1.5 text-[11px] text-amber-300/90">
+          Imported {project.envFilesFound.length} env file(s): <code className="font-mono">{project.envFilesFound.join(", ")}</code>.
+          Real secrets are usually gitignored — paste them into <code className="font-mono">.env</code> in the file panel.
+        </div>
+      )}
+
+      <div
+        className="flex min-h-0 flex-1"
+      >
+        {/* Chat — fixed */}
+        <aside className="flex h-full min-h-0 w-[320px] shrink-0 flex-col border-r border-border bg-[var(--color-panel)]">
           <ChatPane
             messages={project.messages}
             tasks={project.tasks}
@@ -177,39 +199,57 @@ function ProjectPage() {
           </div>
         </aside>
 
-        {/* Files */}
-        <section className="flex h-full min-h-0 flex-col border-r border-border bg-[var(--color-panel)]">
-          <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs text-muted-foreground">
-            <FileCode2 className="h-3.5 w-3.5" />
-            <span className="font-medium uppercase tracking-wide text-[10px]">Files</span>
-            <span className="ml-auto rounded bg-accent px-1.5 py-0.5 text-[10px] text-foreground">
-              {fileList.length}
-            </span>
-          </div>
-          <div className="flex-1 overflow-y-auto py-1">
-            {fileList.length === 0 ? (
-              <div className="px-3 py-4 text-[11px] text-muted-foreground">No files yet</div>
-            ) : (
-              fileList.map((p) => (
-                <button
-                  key={p}
-                  onClick={() => setActiveFile(p)}
-                  className={`block w-full truncate px-3 py-1 text-left font-mono text-[11px] ${
-                    activeFile === p
-                      ? "bg-accent text-foreground"
-                      : "text-muted-foreground hover:bg-accent/50"
-                  }`}
-                  title={p}
-                >
-                  {p}
-                </button>
-              ))
+        {/* Files — collapsible */}
+        <section
+          className={`flex h-full min-h-0 shrink-0 flex-col border-r border-border bg-[var(--color-panel)] transition-[width] duration-150 ${
+            filesCollapsed ? "w-9" : "w-[240px]"
+          }`}
+        >
+          <div className="flex items-center gap-2 border-b border-border px-2 py-2 text-xs text-muted-foreground">
+            <button
+              onClick={() => setFilesCollapsed((v) => !v)}
+              className="rounded p-0.5 hover:bg-accent hover:text-foreground"
+              title={filesCollapsed ? "Expand files" : "Collapse files"}
+              aria-label={filesCollapsed ? "Expand files" : "Collapse files"}
+            >
+              {filesCollapsed ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
+            </button>
+            {!filesCollapsed && (
+              <>
+                <FileCode2 className="h-3.5 w-3.5" />
+                <span className="font-medium uppercase tracking-wide text-[10px]">Files</span>
+                <span className="ml-auto rounded bg-accent px-1.5 py-0.5 text-[10px] text-foreground">
+                  {fileList.length}
+                </span>
+              </>
             )}
           </div>
+          {!filesCollapsed && (
+            <div className="flex-1 overflow-y-auto py-1">
+              {fileList.length === 0 ? (
+                <div className="px-3 py-4 text-[11px] text-muted-foreground">No files yet</div>
+              ) : (
+                fileList.map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => setActiveFile(p)}
+                    className={`block w-full truncate px-3 py-1 text-left font-mono text-[11px] ${
+                      activeFile === p
+                        ? "bg-accent text-foreground"
+                        : "text-muted-foreground hover:bg-accent/50"
+                    }`}
+                    title={p}
+                  >
+                    {p}
+                  </button>
+                ))
+              )}
+            </div>
+          )}
         </section>
 
         {/* Preview / Code */}
-        <section className="flex h-full min-h-0 flex-col">
+        <section className="flex h-full min-h-0 flex-1 flex-col">
           <div className="flex items-center gap-1 border-b border-border bg-[var(--color-panel)] px-3 py-2">
             <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-xs">
               <button
@@ -229,10 +269,25 @@ function ProjectPage() {
                 <Code2 className="h-3 w-3" /> {activeFile ? "File" : "HTML"}
               </button>
             </div>
+            {project.siteUrl && (
+              <a
+                href={project.siteUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="ml-auto inline-flex items-center gap-1 truncate rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                title={project.siteUrl}
+              >
+                <ExternalLink className="h-3 w-3" /> Open live site
+              </a>
+            )}
           </div>
           <div className="min-h-0 flex-1 overflow-auto bg-background">
             {view === "preview" ? (
-              <PreviewFrame doc={previewDoc} projectId={project.id} />
+              !previewable && project.screenshotUrl ? (
+                <SitePreview project={project} />
+              ) : (
+                <PreviewFrame doc={previewDoc} projectId={project.id} />
+              )
             ) : (
               <pre className="h-full w-full overflow-auto p-3 font-mono text-[11px] text-foreground/90">
                 <code>{activeFile ? files[activeFile] : previewDoc}</code>
@@ -244,6 +299,24 @@ function ProjectPage() {
     </div>
   );
 }
+
+function SitePreview({ project }: { project: Project }) {
+  return (
+    <div className="flex h-full w-full flex-col items-stretch bg-background">
+      <div className="border-b border-border bg-[var(--color-panel)] px-3 py-1.5 text-[11px] text-muted-foreground">
+        Live screenshot of <a href={project.siteUrl!} target="_blank" rel="noreferrer" className="text-primary hover:underline">{project.siteUrl}</a> — edit files on the left and the preview will switch to your changes.
+      </div>
+      <div className="flex flex-1 items-start justify-center overflow-auto bg-white p-4">
+        <img
+          src={project.screenshotUrl!}
+          alt={`Screenshot of ${project.siteUrl}`}
+          className="max-w-full rounded-md border border-border shadow-sm"
+        />
+      </div>
+    </div>
+  );
+}
+
 
 function PreviewFrame({ doc, projectId }: { doc: string; projectId: string }) {
   const ref = useRef<HTMLIFrameElement>(null);
@@ -410,7 +483,6 @@ function PushToGithub({ project }: { project: Project }) {
     setStatus("pushing");
     setError("");
     try {
-      const { pushRepoServer } = await import("@/lib/github.functions");
       const r = await pushRepoServer({
         data: { owner, repo, branch, message, files: project.files },
       });

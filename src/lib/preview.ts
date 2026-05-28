@@ -25,6 +25,10 @@ export function composePreview(files: FileMap): string {
 
   const htmlEntry =
     files["index.html"] ??
+    files["dist/index.html"] ??
+    files["build/index.html"] ??
+    files["public/index.html"] ??
+    files["out/index.html"] ??
     Object.entries(files).find(([p]) => p.endsWith(".html"))?.[1];
 
   // No runnable HTML/JS (e.g. a TS-only import from GitHub) — show a

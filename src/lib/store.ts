@@ -174,3 +174,14 @@ export function setThumbnail(id: string, thumbnail: string) {
   p.thumbnail = thumbnail;
   writeProject(p);
 }
+
+export function setSitePreview(id: string, siteUrl: string | null, screenshotUrl: string | null) {
+  const p = getProject(id);
+  if (!p) return;
+  if (siteUrl) p.siteUrl = siteUrl;
+  if (screenshotUrl) {
+    p.screenshotUrl = screenshotUrl;
+    p.thumbnail = screenshotUrl;
+  }
+  writeProject(p);
+}
