@@ -76,11 +76,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "description", content: "Describe an app, watch SwayBuilder build it. AI-powered no-code web app builder with iterative chat." },
 
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+      { property: "og:title", content: "SwayBuilder — AI no-code app builder" },
+      { property: "og:description", content: "Describe an app, watch SwayBuilder build it. AI-powered no-code web app builder with iterative chat." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "twitter:site", content: "@Lovable" },
+      { name: "twitter:title", content: "SwayBuilder — AI no-code app builder" },
+      { name: "twitter:description", content: "Describe an app, watch SwayBuilder build it. AI-powered no-code web app builder with iterative chat." },
+      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/29170dce-e83e-44e2-993f-7a4f58681ea1/id-preview-9bdf9771--4ffcf1f1-e4ee-4827-9c30-6a325742f17f.lovable.app-1779948764266.png" },
+      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/29170dce-e83e-44e2-993f-7a4f58681ea1/id-preview-9bdf9771--4ffcf1f1-e4ee-4827-9c30-6a325742f17f.lovable.app-1779948764266.png" },
     ],
     links: [
       {
