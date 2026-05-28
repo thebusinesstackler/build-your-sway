@@ -422,8 +422,15 @@ function ProjectPage() {
           <div className="min-h-0 flex-1 overflow-auto bg-background">
 
             {view === "preview" ? (
-              !previewable && (project.siteUrl || project.screenshotUrl) ? (
+              project.siteUrl || project.screenshotUrl ? (
                 <SitePreview project={project} />
+              ) : !previewable ? (
+                <NoPreviewHint
+                  hasGithub={!!(project.githubOwner && project.githubRepo)}
+                  onSetUrl={() => setShowUrlInput(true)}
+                  onDetect={detectSite}
+                  detecting={detectingSite}
+                />
               ) : (
                 <PreviewFrame doc={previewDoc} projectId={project.id} />
               )
