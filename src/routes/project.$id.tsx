@@ -483,7 +483,6 @@ function PushToGithub({ project }: { project: Project }) {
     setStatus("pushing");
     setError("");
     try {
-      const { pushRepoServer } = await import("@/lib/github.functions");
       const r = await pushRepoServer({
         data: { owner, repo, branch, message, files: project.files },
       });
