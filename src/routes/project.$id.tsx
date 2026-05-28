@@ -15,11 +15,11 @@ import {
   PanelLeftOpen,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
-import { addMessage, completeTask, failTask, restoreTask, setThumbnail, startTask } from "@/lib/store";
+import { addMessage, completeTask, failTask, restoreTask, setSitePreview, setThumbnail, startTask } from "@/lib/store";
 import { useProject } from "@/lib/useProject";
 import { generate } from "@/lib/generate";
 import { composePreview } from "@/lib/preview";
-import { pushRepoServer } from "@/lib/github.functions";
+import { getSitePreview, pushRepoServer } from "@/lib/github.functions";
 import type { Project, Task } from "@/lib/types";
 
 
@@ -48,6 +48,30 @@ function ProjectPage() {
     if (typeof window === "undefined" || !project) return;
     localStorage.setItem(`sway:filesCollapsed:${project.id}`, filesCollapsed ? "1" : "0");
   }, [filesCollapsed, project?.id]);
+  const [detectingSite, setDetectingSite] = useState(false);
+  const detectSite = async () => {
+    if (!project?.githubOwner || !project?.githubRepo) return;
+    setDetectingSite(true);
+    try {
+      const r = await getSitePreview({
+        data: { owner: project.githubOwner, repo: project.githubRepo },
+      });
+      setSitePreview(project.id, r.siteUrl, r.screenshotUrl);
+    } catch (e) {
+      console.error("[site-preview] detect failed", e);
+    } finally {
+      setDetectingSite(false);
+    }
+  };
+  // Auto-detect once for imported repos that don't have a live URL yet.
+  useEffect(() => {
+    if (!project) return;
+    if (!project.githubOwner || !project.githubRepo) return;
+    if (project.siteUrl || project.screenshotUrl) return;
+    if (detectingSite) return;
+    void detectSite();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.id, project?.githubOwner, project?.githubRepo]);
 
   const files = project?.files ?? {};
   const fileList = useMemo(() => Object.keys(files).sort(), [files]);
@@ -269,21 +293,34 @@ function ProjectPage() {
                 <Code2 className="h-3 w-3" /> {activeFile ? "File" : "HTML"}
               </button>
             </div>
-            {project.siteUrl && (
-              <a
-                href={project.siteUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="ml-auto inline-flex items-center gap-1 truncate rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
-                title={project.siteUrl}
-              >
-                <ExternalLink className="h-3 w-3" /> Open live site
-              </a>
-            )}
+            <div className="ml-auto flex items-center gap-2">
+              {project.githubOwner && project.githubRepo && !project.siteUrl && (
+                <button
+                  onClick={detectSite}
+                  disabled={detectingSite}
+                  className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-50"
+                  title="Detect the repo's live deployment URL"
+                >
+                  {detectingSite ? <Loader2 className="h-3 w-3 animate-spin" /> : <Eye className="h-3 w-3" />}
+                  {detectingSite ? "Detecting…" : "Detect live URL"}
+                </button>
+              )}
+              {project.siteUrl && (
+                <a
+                  href={project.siteUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 truncate rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                  title={project.siteUrl}
+                >
+                  <ExternalLink className="h-3 w-3" /> Open live site
+                </a>
+              )}
+            </div>
           </div>
           <div className="min-h-0 flex-1 overflow-auto bg-background">
             {view === "preview" ? (
-              !previewable && project.screenshotUrl ? (
+              !previewable && (project.siteUrl || project.screenshotUrl) ? (
                 <SitePreview project={project} />
               ) : (
                 <PreviewFrame doc={previewDoc} projectId={project.id} />
@@ -301,18 +338,60 @@ function ProjectPage() {
 }
 
 function SitePreview({ project }: { project: Project }) {
+  const [iframeFailed, setIframeFailed] = useState(false);
+  const [iframeLoaded, setIframeLoaded] = useState(false);
+  const siteUrl = project.siteUrl;
+  const screenshotUrl = project.screenshotUrl;
+
+  // If the iframe hasn't reported `load` within 6s, assume X-Frame-Options/CSP
+  // blocked it and fall back to the screenshot.
+  useEffect(() => {
+    if (!siteUrl) return;
+    const t = setTimeout(() => {
+      if (!iframeLoaded) setIframeFailed(true);
+    }, 6000);
+    return () => clearTimeout(t);
+  }, [siteUrl, iframeLoaded]);
+
+  const showIframe = siteUrl && !iframeFailed;
+
   return (
     <div className="flex h-full w-full flex-col items-stretch bg-background">
       <div className="border-b border-border bg-[var(--color-panel)] px-3 py-1.5 text-[11px] text-muted-foreground">
-        Live screenshot of <a href={project.siteUrl!} target="_blank" rel="noreferrer" className="text-primary hover:underline">{project.siteUrl}</a> — edit files on the left and the preview will switch to your changes.
+        {siteUrl ? (
+          <>
+            {showIframe ? "Live preview of " : "Live screenshot of "}
+            <a href={siteUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+              {siteUrl}
+            </a>
+            {" — edit files on the left and the preview will switch to your changes."}
+          </>
+        ) : (
+          "Live screenshot — edit files on the left and the preview will switch to your changes."
+        )}
       </div>
-      <div className="flex flex-1 items-start justify-center overflow-auto bg-white p-4">
-        <img
-          src={project.screenshotUrl!}
-          alt={`Screenshot of ${project.siteUrl}`}
-          className="max-w-full rounded-md border border-border shadow-sm"
+      {showIframe ? (
+        <iframe
+          src={siteUrl}
+          title={`Live preview of ${siteUrl}`}
+          className="h-full w-full flex-1 border-0 bg-white"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+          onLoad={() => setIframeLoaded(true)}
+          onError={() => setIframeFailed(true)}
         />
-      </div>
+      ) : screenshotUrl ? (
+        <div className="flex flex-1 items-start justify-center overflow-auto bg-white p-4">
+          <img
+            src={screenshotUrl}
+            alt={siteUrl ? `Screenshot of ${siteUrl}` : "Live site screenshot"}
+            className="max-w-full rounded-md border border-border shadow-sm"
+          />
+        </div>
+      ) : (
+        <div className="flex flex-1 items-center justify-center p-4 text-sm text-muted-foreground">
+          No live preview available.
+        </div>
+      )}
     </div>
   );
 }
