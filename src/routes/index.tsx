@@ -38,14 +38,18 @@ function Home() {
     setGhBusy(true);
     setGhProgress({ loaded: 0, total: 0 });
     try {
-      const { files, branch } = await importGithubRepo(parsed, (p) =>
+      const { files, branch, envFilesFound } = await importGithubRepo(parsed, (p) =>
         setGhProgress({ loaded: p.loaded, total: p.total }),
       );
       if (Object.keys(files).length === 0) {
         throw new Error("No importable text files found in this repo.");
       }
-      const project = projectFromRepo(parsed, files, branch);
+      const project = projectFromRepo(parsed, files, branch, envFilesFound);
       saveProject(project);
+      // Fire-and-forget: discover the live site and attach a screenshot thumbnail.
+      getSitePreview({ data: { owner: parsed.owner, repo: parsed.repo } })
+        .then((r) => setSitePreview(project.id, r.siteUrl, r.screenshotUrl))
+        .catch(() => { /* non-fatal */ });
       navigate({ to: "/project/$id", params: { id: project.id } });
     } catch (e) {
       setGhError(e instanceof Error ? e.message : "Import failed");
