@@ -1,9 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Sparkles, Plus, ArrowRight, Trash2, Clock, Github, Loader2 } from "lucide-react";
-import { createProject, deleteProject, saveProject } from "@/lib/store";
+import { createProject, deleteProject, saveProject, setSitePreview } from "@/lib/store";
 import { useProjects } from "@/lib/useProject";
 import { parseGithubUrl, importGithubRepo, projectFromRepo } from "@/lib/github";
+import { getSitePreview } from "@/lib/github.functions";
 import { generateThumbnail } from "@/lib/thumbnail";
 
 export const Route = createFileRoute("/")({
