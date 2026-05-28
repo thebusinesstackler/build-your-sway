@@ -38,6 +38,16 @@ function ProjectPage() {
   const [view, setView] = useState<"preview" | "code">("preview");
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [autoSent, setAutoSent] = useState(false);
+  const [filesCollapsed, setFilesCollapsed] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || !project) return;
+    const v = localStorage.getItem(`sway:filesCollapsed:${project.id}`);
+    if (v === "1") setFilesCollapsed(true);
+  }, [project?.id]);
+  useEffect(() => {
+    if (typeof window === "undefined" || !project) return;
+    localStorage.setItem(`sway:filesCollapsed:${project.id}`, filesCollapsed ? "1" : "0");
+  }, [filesCollapsed, project?.id]);
 
   const files = project?.files ?? {};
   const fileList = useMemo(() => Object.keys(files).sort(), [files]);
