@@ -373,7 +373,7 @@ export function ProjectPage() {
           </section>
         </div>
 
-        <div className="flex h-full min-h-0">
+        <div className={`h-full min-h-0 ${mobileTab === "workspace" ? "flex" : "hidden"} lg:flex`}>
           <section className="flex h-full min-h-0 w-full flex-col">
             <div className="flex items-center gap-1 border-b border-border bg-[var(--color-panel)] px-3 py-2">
               <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-xs">
