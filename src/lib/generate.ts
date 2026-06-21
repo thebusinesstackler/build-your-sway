@@ -32,7 +32,12 @@ export async function generate(opts: {
   userMessage: string;
   buildBrief?: BuildBrief;
   brandKit?: BrandKit;
+  signal?: AbortSignal;
 }): Promise<GenerateResponse> {
+  if (opts.signal?.aborted) {
+    throw new DOMException("Generation canceled", "AbortError");
+  }
+
   const invokePromise = supabase.functions.invoke("generate", {
     body: {
       messages: opts.messages.map((m) => ({ role: m.role, content: m.content })),
@@ -41,6 +46,8 @@ export async function generate(opts: {
       buildBrief: opts.buildBrief,
       brandKit: opts.brandKit,
     },
+    // @ts-expect-error - signal is supported by functions-js v2 at runtime
+    signal: opts.signal,
   });
 
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -54,7 +61,13 @@ export async function generate(opts: {
     }, GENERATION_TIMEOUT_MS);
   });
 
-  const { data, error } = await Promise.race([invokePromise, timeoutPromise]).finally(() => {
+  const abortPromise = new Promise<never>((_, reject) => {
+    if (!opts.signal) return;
+    const onAbort = () => reject(new DOMException("Generation canceled", "AbortError"));
+    opts.signal.addEventListener("abort", onAbort, { once: true });
+  });
+
+  const { data, error } = await Promise.race([invokePromise, timeoutPromise, abortPromise]).finally(() => {
     if (timeoutId) clearTimeout(timeoutId);
   });
   if (error) {
