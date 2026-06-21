@@ -139,7 +139,7 @@ function Home() {
           Type your idea, choose a vibe, and get a polished website you can refine through chat.
         </p>
 
-        <div className="mt-10 rounded-xl border border-border bg-[var(--color-panel)] p-3 shadow-2xl shadow-black/40 focus-within:border-primary/60 transition">
+        <div className="mt-8 rounded-xl border border-border bg-[var(--color-panel)] p-3 shadow-2xl shadow-black/40 focus-within:border-primary/60 transition sm:mt-10">
           <textarea
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
