@@ -3,7 +3,7 @@ import { createFileRoute, Link, useSearch } from "@tanstack/react-router";
 import {
   Sparkles,
   Send,
-  LoaderCircle as Loader2,
+  Loader2,
   Eye,
   Code2,
   RotateCcw,
@@ -36,6 +36,7 @@ import type { Project, Task } from "@/lib/types";
 
 export const Route = createFileRoute("/project/$id")({
   ssr: false,
+  codeSplitGroupings: [["loader", "component"]],
   validateSearch: (s: Record<string, unknown>) => ({ q: typeof s.q === "string" ? s.q : undefined }),
   component: ProjectPage,
 });
