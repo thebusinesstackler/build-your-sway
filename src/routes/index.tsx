@@ -107,18 +107,18 @@ function Home() {
     <div className="min-h-screen bg-background text-foreground">
       {/* Top bar */}
       <header className="border-b border-border">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-2">
-            <div className="grid h-7 w-7 place-items-center rounded-md bg-primary text-primary-foreground">
+        <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:px-6 sm:py-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground">
               <Sparkles className="h-4 w-4" />
             </div>
-            <span className="font-semibold tracking-tight">SwayBuilder</span>
+            <span className="truncate font-semibold tracking-tight">SwayBuilder</span>
           </div>
           <a
             href="https://platform.openai.com/docs"
             target="_blank"
             rel="noreferrer"
-            className="text-sm text-muted-foreground hover:text-foreground"
+            className="shrink-0 text-xs text-muted-foreground hover:text-foreground sm:text-sm"
           >
             OpenAI Docs
           </a>
