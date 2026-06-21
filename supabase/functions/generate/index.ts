@@ -276,8 +276,8 @@ serve(async (req) => {
     }
     if (!resp.ok) {
       const text = await resp.text();
-      console.error("OpenAI generation error:", resp.status, text);
-      return new Response(JSON.stringify({ error: `OpenAI generation error: ${resp.status}` }), {
+      console.error("WaveSpeed generation error:", resp.status, text);
+      return new Response(JSON.stringify({ error: `WaveSpeed generation error: ${resp.status}` }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
