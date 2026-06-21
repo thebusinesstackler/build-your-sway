@@ -107,18 +107,18 @@ function Home() {
     <div className="min-h-screen bg-background text-foreground">
       {/* Top bar */}
       <header className="border-b border-border">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-2">
-            <div className="grid h-7 w-7 place-items-center rounded-md bg-primary text-primary-foreground">
+        <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:px-6 sm:py-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground">
               <Sparkles className="h-4 w-4" />
             </div>
-            <span className="font-semibold tracking-tight">SwayBuilder</span>
+            <span className="truncate font-semibold tracking-tight">SwayBuilder</span>
           </div>
           <a
             href="https://platform.openai.com/docs"
             target="_blank"
             rel="noreferrer"
-            className="text-sm text-muted-foreground hover:text-foreground"
+            className="shrink-0 text-xs text-muted-foreground hover:text-foreground sm:text-sm"
           >
             OpenAI Docs
           </a>
@@ -126,20 +126,20 @@ function Home() {
       </header>
 
       {/* Hero */}
-      <section className="mx-auto max-w-3xl px-6 pt-20 pb-12 text-center">
+      <section className="mx-auto max-w-3xl px-4 pt-10 pb-10 text-center sm:px-6 sm:pt-20 sm:pb-12">
         <div className="inline-flex items-center gap-2 rounded-full border border-border bg-[var(--color-panel)] px-3 py-1 text-xs text-muted-foreground">
           <span className="h-1.5 w-1.5 rounded-full bg-primary" />
           Codex-powered no-code builder
         </div>
-        <h1 className="mt-6 text-5xl font-semibold tracking-tight">
+        <h1 className="mt-5 text-3xl font-semibold tracking-tight sm:mt-6 sm:text-5xl">
           Describe a site.<br />
           <span className="text-muted-foreground">Get a scroll-stopping first draft.</span>
         </h1>
-        <p className="mt-4 text-base text-muted-foreground">
+        <p className="mt-3 text-sm text-muted-foreground sm:mt-4 sm:text-base">
           Type your idea, choose a vibe, and get a polished website you can refine through chat.
         </p>
 
-        <div className="mt-10 rounded-xl border border-border bg-[var(--color-panel)] p-3 shadow-2xl shadow-black/40 focus-within:border-primary/60 transition">
+        <div className="mt-8 rounded-xl border border-border bg-[var(--color-panel)] p-3 shadow-2xl shadow-black/40 focus-within:border-primary/60 transition sm:mt-10">
           <textarea
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
@@ -150,8 +150,8 @@ function Home() {
             className="w-full resize-none bg-transparent px-3 py-2 text-left text-sm outline-none placeholder:text-muted-foreground/60"
             rows={3}
           />
-          <div className="flex items-center justify-between px-2 pt-1">
-            <span className="text-xs text-muted-foreground">⌘ + Enter to launch</span>
+          <div className="flex items-center justify-between gap-2 px-2 pt-1">
+            <span className="hidden text-xs text-muted-foreground sm:inline">⌘ + Enter to launch</span>
             <button
               onClick={start}
               disabled={!prompt.trim()}
@@ -286,7 +286,7 @@ function Home() {
 
 
       {/* Projects */}
-      <section className="mx-auto max-w-6xl px-6 pb-24">
+      <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 sm:pb-24">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-sm font-medium text-muted-foreground">Your projects</h2>
           <button
