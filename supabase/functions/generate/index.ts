@@ -233,6 +233,7 @@ serve(async (req) => {
     const requestBody: Record<string, unknown> = {
       model: MODEL,
       messages: chatMessages,
+      response_format: { type: "json_object" },
     };
 
     const controller = new AbortController();
@@ -297,14 +298,29 @@ serve(async (req) => {
     }
 
     let parsed: { summary?: string; reply?: string; brandKit?: any; operations?: any[] };
+    const tryParse = (s: string) => JSON.parse(s);
+    const sanitizeJson = (s: string) =>
+      s
+        // remove // line comments (avoid matching inside strings is hard; acceptable trade-off)
+        .replace(/(^|[^:"'\\])\/\/[^\n\r]*/g, "$1")
+        // remove /* block */ comments
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        // strip trailing commas
+        .replace(/,(\s*[}\]])/g, "$1")
+        // strip control chars
+        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
     try {
-      parsed = JSON.parse(jsonText);
-    } catch (e) {
-      console.error("Failed to parse model JSON:", e, jsonText.slice(0, 500));
-      return new Response(
-        JSON.stringify({ error: "Failed to parse model response as JSON." }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+      parsed = tryParse(jsonText);
+    } catch {
+      try {
+        parsed = tryParse(sanitizeJson(jsonText));
+      } catch (e) {
+        console.error("Failed to parse model JSON:", e, jsonText.slice(0, 500));
+        return new Response(
+          JSON.stringify({ error: "Failed to parse model response as JSON." }),
+          { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
     }
 
     const fileOps = (parsed.operations || [])
