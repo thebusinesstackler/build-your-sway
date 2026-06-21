@@ -184,6 +184,19 @@ function buildFilesContext(files: Record<string, string>): string {
   return out.join("\n\n");
 }
 
+// Extract a JSON object from a model reply that may be wrapped in markdown
+// fences or surrounded by stray prose.
+function extractJsonObject(raw: string): string | null {
+  if (!raw) return null;
+  const fenceMatch = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenceMatch ? fenceMatch[1] : raw;
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
+  if (start === -1 || end === -1 || end <= start) return null;
+  return candidate.slice(start, end + 1).trim();
+}
+
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
