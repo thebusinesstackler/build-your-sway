@@ -32,13 +32,16 @@ export async function generate(opts: {
     },
   });
 
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const timeoutPromise = new Promise<never>((_, reject) => {
-    window.setTimeout(() => {
+    timeoutId = setTimeout(() => {
       reject(new Error("Generation timed out after 2 minutes. Try a smaller request or ask for one page/section at a time."));
     }, GENERATION_TIMEOUT_MS);
   });
 
-  const { data, error } = await Promise.race([invokePromise, timeoutPromise]);
+  const { data, error } = await Promise.race([invokePromise, timeoutPromise]).finally(() => {
+    if (timeoutId) clearTimeout(timeoutId);
+  });
   if (error) {
     const msg = (error as any).context?.body
       ? await tryReadError((error as any).context)

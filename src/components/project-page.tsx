@@ -26,7 +26,7 @@ import type { Project, Task } from "@/lib/types";
 
 type IconProps = { className?: string };
 
-const STALE_TASK_MS = 10 * 60 * 1000;
+const STALE_TASK_MS = 2 * 60 * 1000;
 
 function SvgIcon({ className, children }: IconProps & { children: ReactNode }) {
   return (
