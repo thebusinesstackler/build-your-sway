@@ -9,9 +9,10 @@ import {
   RotateCcw,
   ExternalLink,
   Download,
+  CheckCircle2,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
-import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
+import * as ResizablePanels from "react-resizable-panels";
 import {
   addMessage,
   completeTask,
@@ -32,6 +33,8 @@ import { CodeEditor } from "@/components/code-editor";
 import { ConnectGithubButton } from "@/components/connect-github-button";
 import { PushToGithub } from "@/components/push-to-github";
 import type { Project, Task } from "@/lib/types";
+
+const { PanelGroup, Panel, PanelResizeHandle } = ResizablePanels;
 
 export const Route = createFileRoute("/project/$id")({
   ssr: false,
@@ -145,6 +148,7 @@ function ProjectPage() {
 
   const previewable =
     fileList.some((p) => p.endsWith(".html")) || !!project?.siteUrl || !!project?.screenshotUrl;
+  const runningTask = project?.tasks.find((task) => task.status === "running");
 
   async function send(text: string) {
     const trimmed = text.trim();
@@ -153,6 +157,7 @@ function ProjectPage() {
     setBusy(true);
     addMessage(project.id, { role: "user", content: trimmed });
     const task = startTask(project.id, trimmed);
+    setView("preview");
     try {
       const res = await generate({
         messages: project.messages,
@@ -410,36 +415,20 @@ function ProjectPage() {
               </div>
             )}
 
-              <div className="min-h-0 flex-1 overflow-hidden bg-background">
+              <div className="relative min-h-0 flex-1 overflow-hidden bg-background">
                 {view === "preview" ? (
                   project.siteUrl || project.screenshotUrl ? (
                     <SitePreview project={project} />
-                ) : !previewable ? (
-                  <NoPreviewHint
-                    hasGithub={!!(project.githubOwner && project.githubRepo)}
-                    onSetUrl={() => setShowUrlInput(true)}
-                    onDetect={detectSite}
-                    detecting={detectingSite}
-                  />
-                ) : (
-                  <PreviewFrame doc={previewDoc} projectId={project.id} />
-                )
-              ) : view === "changes" ? (
-                <ChangesPanel tasks={project.tasks} />
-              ) : view === "logs" ? (
-                <LogsPanel tasks={project.tasks} />
-              ) : (
-                <CodeEditor
-                  path={activeFile}
-                  value={activeFile ? (files[activeFile] ?? "") : "// Select a file from the explorer"}
-                  onChange={
-                    activeFile
-                      ? (content) => saveFile(project.id, activeFile, content)
-                      : undefined
-                  }
-                />
-              )}
-            </div>
+                  ) : !previewable ? (
+                    <NoPreviewHint
+                      hasGithub={!!(project.githubOwner && project.githubRepo)}
+                      onSetUrl={() => setShowUrlInput(true)}
+                      onDetect={detectSite}
+                      detecting={detectingSite}
+                    />
+                  ) : (
+                    <PreviewFrame doc={previewDoc} projectId={project.id} />
+                  )
                 ) : view === "changes" ? (
                   <ChangesPanel tasks={project.tasks} />
                 ) : view === "logs" ? (
@@ -454,6 +443,9 @@ function ProjectPage() {
                         : undefined
                     }
                   />
+                )}
+                {view === "preview" && (busy || runningTask) && (
+                  <BuildingPreviewOverlay prompt={runningTask?.prompt ?? "Applying your request"} />
                 )}
               </div>
           </section>
@@ -533,8 +525,6 @@ function LogsPanel({ tasks }: { tasks: Task[] }) {
             Optional: OPENAI_MODEL, OPENAI_BASE_URL
           </div>
         </div>
-      <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">
-        No build activity yet. Future Codex sandbox/build logs will appear here.
       </div>
     );
   }
@@ -568,6 +558,33 @@ function LogsPanel({ tasks }: { tasks: Task[] }) {
             </div>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+function BuildingPreviewOverlay({ prompt }: { prompt: string }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background/70 backdrop-blur-[2px]">
+      <div className="mx-4 w-full max-w-md rounded-xl border border-primary/30 bg-[var(--color-panel)]/95 p-5 shadow-2xl">
+        <div className="mb-3 flex items-center gap-3">
+          <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <Loader2 className="h-5 w-5 animate-spin" />
+            <span className="absolute h-10 w-10 animate-ping rounded-full border border-primary/30" />
+          </span>
+          <div>
+            <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+              Building<span className="animate-pulse">…</span>
+            </div>
+            <div className="text-xs text-muted-foreground">SwayBuilder is applying your request.</div>
+          </div>
+        </div>
+        <div className="truncate rounded border border-border bg-background px-3 py-2 text-xs text-muted-foreground">
+          “{prompt}”
+        </div>
+        <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-background">
+          <div className="h-full w-1/2 animate-[pulse_1.2s_ease-in-out_infinite] rounded-full bg-primary" />
+        </div>
       </div>
     </div>
   );
@@ -782,8 +799,18 @@ function ChatPane({
           </div>
         ))}
         {busy && (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 className="h-3 w-3 animate-spin" /> Generating…
+          <div className="rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
+            <div className="mb-1 flex items-center gap-2 font-medium text-primary">
+              <Loader2 className="h-3 w-3 animate-spin" /> Building<span className="animate-pulse">…</span>
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5">
+                <CheckCircle2 className="h-3 w-3 text-emerald-400" /> Request received
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Loader2 className="h-3 w-3 animate-spin" /> Generating code changes and refreshing preview
+              </div>
+            </div>
           </div>
         )}
         <div ref={endRef} />
@@ -823,129 +850,6 @@ function TaskChip({ task, onRestore }: { task: Task; onRestore: (id: string) => 
             <RotateCcw className="h-2.5 w-2.5" />
           </button>
         </>
-      )}
-    </div>
-  );
-}
-
-function PushToGithub({ project }: { project: Project }) {
-  const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState<"idle" | "pushing" | "done" | "error">("idle");
-  const [error, setError] = useState<string>("");
-  const [result, setResult] = useState<{ url: string; filesPushed: number; pullRequestUrl?: string | null } | null>(null);
-
-  // Try to parse the source repo from the import description
-  const match = project.description?.match(/github\.com\/([\w.-]+)\/([\w.-]+)/i);
-  const [owner, setOwner] = useState(match?.[1] ?? "");
-  const [repo, setRepo] = useState(match?.[2] ?? "");
-  const [baseBranch, setBaseBranch] = useState("main");
-  const [branch, setBranch] = useState(() => `swaybuilder/${project.id}`);
-  const [message, setMessage] = useState(`Update from SwayBuilder`);
-  const [openPullRequest, setOpenPullRequest] = useState(true);
-
-  async function push() {
-    setStatus("pushing");
-    setError("");
-    try {
-      const r = await pushRepoServer({
-        data: { owner, repo, baseBranch, branch, message, files: project.files, openPullRequest },
-      });
-      setResult({ url: r.url, filesPushed: r.filesPushed, pullRequestUrl: r.pullRequestUrl });
-      setStatus("done");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setStatus("error");
-    }
-  }
-
-  return (
-    <div className="relative">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
-      >
-        <Github className="h-3 w-3" /> Push to GitHub
-      </button>
-      {open && (
-        <div className="absolute right-0 top-full z-50 mt-1 w-80 rounded border border-border bg-[var(--color-panel)] p-3 shadow-lg">
-          <div className="mb-2 text-xs font-medium">Push {Object.keys(project.files).length} files</div>
-          <div className="space-y-2 text-xs">
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                value={owner}
-                onChange={(e) => setOwner(e.target.value)}
-                placeholder="owner"
-                className="rounded border border-border bg-background px-2 py-1"
-              />
-              <input
-                value={repo}
-                onChange={(e) => setRepo(e.target.value)}
-                placeholder="repo"
-                className="rounded border border-border bg-background px-2 py-1"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                value={baseBranch}
-                onChange={(e) => setBaseBranch(e.target.value)}
-                placeholder="base branch"
-                className="rounded border border-border bg-background px-2 py-1"
-              />
-              <input
-                value={branch}
-                onChange={(e) => setBranch(e.target.value)}
-                placeholder="working branch"
-                className="rounded border border-border bg-background px-2 py-1"
-              />
-            </div>
-            <input
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="commit message"
-              className="w-full rounded border border-border bg-background px-2 py-1"
-            />
-            <label className="flex items-start gap-2 rounded border border-border bg-background p-2 text-[11px] text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={openPullRequest}
-                onChange={(e) => setOpenPullRequest(e.target.checked)}
-                className="mt-0.5"
-              />
-              <span>Create a working branch and open a pull request instead of pushing directly to the base branch.</span>
-            </label>
-            <button
-              onClick={push}
-              disabled={status === "pushing" || !owner || !repo}
-              className="inline-flex w-full items-center justify-center gap-1 rounded bg-primary px-2 py-1.5 text-primary-foreground disabled:opacity-50"
-            >
-              {status === "pushing" ? (
-                <><Loader2 className="h-3 w-3 animate-spin" /> Pushing…</>
-              ) : status === "done" ? (
-                <><Check className="h-3 w-3" /> Pushed</>
-              ) : (
-                <>Commit & PR</>
-              )}
-            </button>
-            {status === "error" && (
-              <div className="text-destructive">{error}</div>
-            )}
-            {status === "done" && result && (
-              <div className="space-y-1">
-                {result.pullRequestUrl && (
-                  <a href={result.pullRequestUrl} target="_blank" rel="noreferrer" className="block truncate text-primary hover:underline">
-                    View pull request →
-                  </a>
-                )}
-                <a href={result.url} target="_blank" rel="noreferrer" className="block truncate text-primary hover:underline">
-                  View commit ({result.filesPushed} files) →
-                </a>
-              </div>
-            )}
-            <div className="text-muted-foreground">
-              Requires write access on the token to <code>{owner}/{repo}</code>.
-            </div>
-          </div>
-        </div>
       )}
     </div>
   );
