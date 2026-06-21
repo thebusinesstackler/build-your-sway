@@ -207,10 +207,10 @@ serve(async (req) => {
 
   try {
     const { messages = [], files = {}, userMessage, buildBrief = null, brandKit = null } = await req.json();
-    const WAVESPEED_API_KEY = Deno.env.get("WAVESPEED_API_KEY");
+    const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
     const MODEL = resolveModel(Deno.env.get("AI_MODEL"));
-    const BASE_URL = WAVESPEED_BASE_URL;
-    if (!WAVESPEED_API_KEY) throw new Error("WAVESPEED_API_KEY is not configured");
+    const BASE_URL = OPENAI_BASE_URL;
+    if (!OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not configured");
 
     const filesContext = buildFilesContext(files);
 
