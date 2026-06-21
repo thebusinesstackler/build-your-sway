@@ -56,53 +56,54 @@ const SYSTEM_PROMPT = `You are SwayBuilder, an elite AI web designer + developer
 # Chat reply
 - Friendly, specific markdown. Explain what was built/changed, call out 2-3 standout sections, confirm preview readiness, and suggest 2-3 sharp next prompts (e.g. "Add a pricing page", "Switch to a dark editorial palette", "Add a contact form").`;
 
-// Responses API tool shape (flat — no nested `function`)
 const TOOL = {
   type: "function",
-  name: "apply_changes",
-  description: "Apply a set of file operations to the project and provide a short summary.",
-  parameters: {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      summary: {
-        type: "string",
-        description: "Short one-line summary of the change (used for the task chip).",
-      },
-      reply: {
-        type: "string",
-        description: "Friendly markdown chat reply explaining what changed, what to review in preview, and suggested next steps.",
-      },
-      brandKit: {
-        type: "object",
-        additionalProperties: false,
-        description: "Generated or updated brand system for this project.",
-        properties: {
-          voice: { type: "string" },
-          colors: { type: "array", items: { type: "string" } },
-          fonts: { type: "string" },
-          buttonStyle: { type: "string" },
-          visualDirection: { type: "string" },
-          animationStyle: { type: "string" },
+  function: {
+    name: "apply_changes",
+    description: "Apply a set of file operations to the project and provide a short summary.",
+    parameters: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        summary: {
+          type: "string",
+          description: "Short one-line summary of the change (used for the task chip).",
         },
-        required: ["voice", "colors", "fonts", "buttonStyle", "visualDirection", "animationStyle"],
-      },
-      operations: {
-        type: "array",
-        description: "List of file operations. Use 'write' to create or overwrite, 'delete' to remove.",
-        items: {
+        reply: {
+          type: "string",
+          description: "Friendly markdown chat reply explaining what changed, what to review in preview, and suggested next steps.",
+        },
+        brandKit: {
           type: "object",
           additionalProperties: false,
+          description: "Generated or updated brand system for this project.",
           properties: {
-            type: { type: "string", enum: ["write", "delete"] },
-            path: { type: "string", description: "Relative file path, e.g. 'index.html' or 'js/main.js'." },
-            content: { type: "string", description: "Full file content. Required for write." },
+            voice: { type: "string" },
+            colors: { type: "array", items: { type: "string" } },
+            fonts: { type: "string" },
+            buttonStyle: { type: "string" },
+            visualDirection: { type: "string" },
+            animationStyle: { type: "string" },
           },
-          required: ["type", "path"],
+          required: ["voice", "colors", "fonts", "buttonStyle", "visualDirection", "animationStyle"],
+        },
+        operations: {
+          type: "array",
+          description: "List of file operations. Use 'write' to create or overwrite, 'delete' to remove.",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              type: { type: "string", enum: ["write", "delete"] },
+              path: { type: "string", description: "Relative file path, e.g. 'index.html' or 'js/main.js'." },
+              content: { type: "string", description: "Full file content. Required for write." },
+            },
+            required: ["type", "path"],
+          },
         },
       },
+      required: ["summary", "reply", "brandKit", "operations"],
     },
-    required: ["summary", "reply", "brandKit", "operations"],
   },
 };
 
