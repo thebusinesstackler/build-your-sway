@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createLazyFileRoute, Link, useSearch } from "@tanstack/react-router";
+import { createLazyFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 import ReactMarkdown from "react-markdown";
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
 import {
@@ -74,11 +74,9 @@ function CircleCheck(props: IconProps) {
   return <SvgIcon {...props}><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></SvgIcon>;
 }
 
-export const Route = createLazyFileRoute("/project/$id")({
-  ssr: false,
-  validateSearch: (s: Record<string, unknown>) => ({ q: typeof s.q === "string" ? s.q : undefined }),
-  component: ProjectPage,
-});
+const routeApi = getRouteApi("/project/$id");
+
+export const Route = createLazyFileRoute("/project/$id")({ component: ProjectPage });
 
 function Spinner({ className }: { className?: string }) {
   return (
@@ -90,8 +88,8 @@ function Spinner({ className }: { className?: string }) {
 }
 
 function ProjectPage() {
-  const { id } = Route.useParams();
-  const { q } = useSearch({ from: "/project/$id" });
+  const { id } = routeApi.useParams();
+  const { q } = routeApi.useSearch();
   const project = useProject(id);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
