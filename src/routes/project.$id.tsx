@@ -35,7 +35,7 @@ import { ConnectGithubButton } from "@/components/connect-github-button";
 import { PushToGithub } from "@/components/push-to-github";
 import type { Project, Task } from "@/lib/types";
 
-const { PanelGroup, Panel, PanelResizeHandle } = ResizablePanels;
+const { Group: PanelGroup, Panel, Separator: PanelResizeHandle } = ResizablePanels;
 
 const BUILD_STAGES = [
   "Understanding your request",
