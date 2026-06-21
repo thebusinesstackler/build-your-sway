@@ -134,8 +134,10 @@ export interface PushInput {
   owner: string;
   repo: string;
   branch: string;
+  baseBranch?: string;
   message: string;
   files: Record<string, string>;
+  openPullRequest?: boolean;
 }
 
 function b64(s: string) {
@@ -149,15 +151,30 @@ export const pushRepoServer = createServerFn({ method: "POST" })
     const token = process.env.GITHUB_TOKEN;
     if (!token) throw new Error("GITHUB_TOKEN not configured");
     const { owner, repo, branch, message, files } = data;
+    const baseBranch = data.baseBranch || "main";
     const headers = authHeaders();
 
     const refRes = await fetch(
-      `${API}/repos/${owner}/${repo}/git/ref/heads/${branch}`,
+      `${API}/repos/${owner}/${repo}/git/ref/heads/${baseBranch}`,
       { headers },
     );
-    if (!refRes.ok) throw new Error(`Branch ${branch} not found (${refRes.status})`);
+    if (!refRes.ok) throw new Error(`Base branch ${baseBranch} not found (${refRes.status})`);
     const ref = (await refRes.json()) as { object: { sha: string } };
     const parentSha = ref.object.sha;
+
+    if (branch !== baseBranch) {
+      const branchRefRes = await fetch(`${API}/repos/${owner}/${repo}/git/ref/heads/${branch}`, { headers });
+      if (branchRefRes.status === 404) {
+        const createBranchRes = await fetch(`${API}/repos/${owner}/${repo}/git/refs`, {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: parentSha }),
+        });
+        if (!createBranchRes.ok) throw new Error(`Could not create branch ${branch}: ${createBranchRes.status}`);
+      } else if (!branchRefRes.ok) {
+        throw new Error(`Could not check branch ${branch}: ${branchRefRes.status}`);
+      }
+    }
 
     const commitRes = await fetch(
       `${API}/repos/${owner}/${repo}/git/commits/${parentSha}`,
@@ -223,10 +240,31 @@ export const pushRepoServer = createServerFn({ method: "POST" })
     );
     if (!updateRes.ok) throw new Error(`Ref update failed: ${updateRes.status}`);
 
+    let pullRequestUrl: string | null = null;
+    if (data.openPullRequest && branch !== baseBranch) {
+      const prRes = await fetch(`${API}/repos/${owner}/${repo}/pulls`, {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: message,
+          head: branch,
+          base: baseBranch,
+          body: "Created by SwayBuilder after applying AI-assisted website changes.",
+        }),
+      });
+      if (prRes.ok) {
+        const pr = (await prRes.json()) as { html_url: string };
+        pullRequestUrl = pr.html_url;
+      } else if (prRes.status !== 422) {
+        throw new Error(`Pull request failed: ${prRes.status}`);
+      }
+    }
+
     return {
       commit: newCommit.sha,
       filesPushed: blobs.length,
       url: `https://github.com/${owner}/${repo}/commit/${newCommit.sha}`,
+      pullRequestUrl,
     };
   });
 
