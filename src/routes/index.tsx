@@ -150,8 +150,8 @@ function Home() {
             className="w-full resize-none bg-transparent px-3 py-2 text-left text-sm outline-none placeholder:text-muted-foreground/60"
             rows={3}
           />
-          <div className="flex items-center justify-between px-2 pt-1">
-            <span className="text-xs text-muted-foreground">⌘ + Enter to launch</span>
+          <div className="flex items-center justify-between gap-2 px-2 pt-1">
+            <span className="hidden text-xs text-muted-foreground sm:inline">⌘ + Enter to launch</span>
             <button
               onClick={start}
               disabled={!prompt.trim()}
