@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ProjectIdRouteImport } from './routes/project.$id'
+import { Route as ProjectIdMapRouteImport } from './routes/project.$id.map'
 import { Route as ApiGithubStartRouteImport } from './routes/api/github/start'
 import { Route as ApiGithubCallbackRouteImport } from './routes/api/github/callback'
 
@@ -30,6 +31,11 @@ const ProjectIdRoute = ProjectIdRouteImport.update({
   path: '/project/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectIdMapRoute = ProjectIdMapRouteImport.update({
+  id: '/map',
+  path: '/map',
+  getParentRoute: () => ProjectIdRoute,
+} as any)
 const ApiGithubStartRoute = ApiGithubStartRouteImport.update({
   id: '/api/github/start',
   path: '/api/github/start',
@@ -44,24 +50,27 @@ const ApiGithubCallbackRoute = ApiGithubCallbackRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/project/$id': typeof ProjectIdRoute
+  '/project/$id': typeof ProjectIdRouteWithChildren
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/start': typeof ApiGithubStartRoute
+  '/project/$id/map': typeof ProjectIdMapRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/project/$id': typeof ProjectIdRoute
+  '/project/$id': typeof ProjectIdRouteWithChildren
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/start': typeof ApiGithubStartRoute
+  '/project/$id/map': typeof ProjectIdMapRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/project/$id': typeof ProjectIdRoute
+  '/project/$id': typeof ProjectIdRouteWithChildren
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/start': typeof ApiGithubStartRoute
+  '/project/$id/map': typeof ProjectIdMapRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -71,6 +80,7 @@ export interface FileRouteTypes {
     | '/project/$id'
     | '/api/github/callback'
     | '/api/github/start'
+    | '/project/$id/map'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -78,6 +88,7 @@ export interface FileRouteTypes {
     | '/project/$id'
     | '/api/github/callback'
     | '/api/github/start'
+    | '/project/$id/map'
   id:
     | '__root__'
     | '/'
@@ -85,12 +96,13 @@ export interface FileRouteTypes {
     | '/project/$id'
     | '/api/github/callback'
     | '/api/github/start'
+    | '/project/$id/map'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LoginRoute: typeof LoginRoute
-  ProjectIdRoute: typeof ProjectIdRoute
+  ProjectIdRoute: typeof ProjectIdRouteWithChildren
   ApiGithubCallbackRoute: typeof ApiGithubCallbackRoute
   ApiGithubStartRoute: typeof ApiGithubStartRoute
 }
@@ -118,6 +130,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/project/$id/map': {
+      id: '/project/$id/map'
+      path: '/map'
+      fullPath: '/project/$id/map'
+      preLoaderRoute: typeof ProjectIdMapRouteImport
+      parentRoute: typeof ProjectIdRoute
+    }
     '/api/github/start': {
       id: '/api/github/start'
       path: '/api/github/start'
@@ -135,13 +154,35 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ProjectIdRouteChildren {
+  ProjectIdMapRoute: typeof ProjectIdMapRoute
+}
+
+const ProjectIdRouteChildren: ProjectIdRouteChildren = {
+  ProjectIdMapRoute: ProjectIdMapRoute,
+}
+
+const ProjectIdRouteWithChildren = ProjectIdRoute._addFileChildren(
+  ProjectIdRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
-  ProjectIdRoute: ProjectIdRoute,
+  ProjectIdRoute: ProjectIdRouteWithChildren,
   ApiGithubCallbackRoute: ApiGithubCallbackRoute,
   ApiGithubStartRoute: ApiGithubStartRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}
