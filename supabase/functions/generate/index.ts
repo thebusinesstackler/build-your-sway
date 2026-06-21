@@ -155,10 +155,10 @@ serve(async (req) => {
 
   try {
     const { messages = [], files = {}, userMessage, buildBrief = null, brandKit = null } = await req.json();
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    const MODEL = Deno.env.get("AI_MODEL") || "google/gemini-2.5-pro";
-    const BASE_URL = "https://ai.gateway.lovable.dev/v1";
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
+    const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
+    const OPENAI_MODEL = Deno.env.get("AI_MODEL") || "gpt-4o";
+    const BASE_URL = "https://api.openai.com/v1";
+    if (!OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not configured");
 
     const filesContext = buildFilesContext(files);
     const chatMessages = [
@@ -178,11 +178,11 @@ serve(async (req) => {
     const resp = await fetch(`${BASE_URL}/chat/completions`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
+        Authorization: `Bearer ${OPENAI_API_KEY}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: MODEL,
+        model: OPENAI_MODEL,
         messages: chatMessages,
         tools: [TOOL],
         tool_choice: { type: "function", function: { name: "apply_changes" } },
