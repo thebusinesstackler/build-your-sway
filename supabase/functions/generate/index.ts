@@ -13,7 +13,7 @@ const SYSTEM_PROMPT = `You are SwayBuilder, an elite AI web designer + developer
 # Output contract
 - Work in a virtual file system of plain-text files keyed by path (e.g. "index.html", "css/style.css", "js/main.js", "pages/about.html").
 - Default stack for new projects: a polished multi-page static product using "index.html", "pages/*.html", "css/style.css", and "js/main.js". No build step, no external frameworks unless the user asks. Tailwind/React only on explicit request.
-- You MUST call the apply_changes tool exactly once per response.
+- You MUST return the strict JSON envelope described by the developer instructions, with file operations in the "operations" array.
 - For incremental edits, ONLY emit file ops for files you actually change or create. Never rewrite untouched files. Preserve user edits.
 
 # Every brand-new app/site MUST include
@@ -111,8 +111,16 @@ const TOOL = {
 // for the files context so chat history + tool schema fit.
 const MAX_FILES_CONTEXT_CHARS = 700_000;
 const MAX_FILE_CHARS = 20_000;
-// o1-preview reasons before responding, so it can take noticeably longer than gpt-4o.
-const OPENAI_TIMEOUT_MS = 180_000;
+const OPENAI_TIMEOUT_MS = 120_000;
+const DEFAULT_OPENAI_MODEL = "gpt-4o";
+
+function resolveOpenAIModel(requested: string | null): string {
+  const model = (requested || DEFAULT_OPENAI_MODEL).trim();
+  // o1-preview is unavailable for this project and is not compatible with the
+  // standard chat-completions JSON workflow used by this function.
+  if (/^o1-preview$/i.test(model)) return DEFAULT_OPENAI_MODEL;
+  return model;
+}
 
 const JSON_ENVELOPE_INSTRUCTIONS = `You MUST respond with ONLY a single JSON object (no prose, no markdown fences) matching this exact TypeScript shape:
 
@@ -203,14 +211,9 @@ serve(async (req) => {
   try {
     const { messages = [], files = {}, userMessage, buildBrief = null, brandKit = null } = await req.json();
     const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
-    const OPENAI_MODEL = Deno.env.get("AI_MODEL") || "o1-preview";
+    const OPENAI_MODEL = resolveOpenAIModel(Deno.env.get("AI_MODEL"));
     const BASE_URL = "https://api.openai.com/v1";
     if (!OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not configured");
-
-    // o1-preview / o1-mini do not support: system role, tools/function-calling,
-    // temperature, tool_choice. Fold the system prompt into the first user
-    // message and ask for a strict JSON envelope we parse manually.
-    const isOSeries = /^o1|^o3|^o4/i.test(OPENAI_MODEL);
 
     const filesContext = buildFilesContext(files);
 
@@ -221,42 +224,20 @@ serve(async (req) => {
     const briefBlock = `Project creative brief:\n${JSON.stringify(buildBrief, null, 2)}\n\nExisting brand kit:\n${JSON.stringify(brandKit, null, 2)}`;
     const filesBlock = `Current project files:\n\n${filesContext}`;
 
-    let chatMessages: Array<{ role: string; content: string }>;
-    if (isOSeries) {
-      const combinedUser = [
-        SYSTEM_PROMPT,
-        "",
-        "---",
-        briefBlock,
-        "---",
-        filesBlock,
-        "---",
-        priorTranscript ? `Prior conversation:\n${priorTranscript}\n\n---\n` : "",
-        `USER REQUEST:\n${userMessage}`,
-        "",
-        "---",
-        JSON_ENVELOPE_INSTRUCTIONS,
-      ].filter(Boolean).join("\n");
-      chatMessages = [{ role: "user", content: combinedUser }];
-    } else {
-      chatMessages = [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "system", content: filesBlock },
-        { role: "system", content: briefBlock },
-        { role: "system", content: JSON_ENVELOPE_INSTRUCTIONS },
-        ...messages,
-        { role: "user", content: userMessage },
-      ];
-    }
+    const chatMessages: Array<{ role: string; content: string }> = [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "system", content: filesBlock },
+      { role: "system", content: briefBlock },
+      { role: "system", content: JSON_ENVELOPE_INSTRUCTIONS },
+      ...messages,
+      { role: "user", content: userMessage },
+    ];
 
     const requestBody: Record<string, unknown> = {
       model: OPENAI_MODEL,
       messages: chatMessages,
+      response_format: { type: "json_object" },
     };
-    if (!isOSeries) {
-      // gpt-4o / 4.1 supports response_format json_object for stricter parsing.
-      requestBody.response_format = { type: "json_object" };
-    }
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), OPENAI_TIMEOUT_MS);
