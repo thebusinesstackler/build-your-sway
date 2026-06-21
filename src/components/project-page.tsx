@@ -224,6 +224,7 @@ export function ProjectPage() {
         buildBrief: project.buildBrief,
         brandKit: project.brandKit,
         signal: controller.signal,
+        generationMode: genMode,
       });
       completeTask(project.id, task.id, {
         fileOps: res.fileOps,
