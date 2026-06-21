@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import ReactMarkdown from "react-markdown";
-import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
 import {
   addMessage,
   completeTask,
@@ -291,8 +290,8 @@ export function ProjectPage() {
         </div>
       )}
 
-      <PanelGroup direction="horizontal" className="flex min-h-0 flex-1">
-        <Panel defaultSize={22} minSize={15} maxSize={40} className="flex h-full min-h-0">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(260px,22%)_minmax(180px,18%)_1fr] overflow-hidden">
+        <div className="flex h-full min-h-0">
           <aside className="flex h-full min-h-0 w-full flex-col border-r border-border bg-[var(--color-panel)]">
             <ChatPane
               messages={project.messages}
@@ -326,11 +325,9 @@ export function ProjectPage() {
               </div>
             </div>
           </aside>
-        </Panel>
+        </div>
 
-        <PanelResizeHandle className="w-px bg-border hover:bg-primary/40 data-[resize-handle-state=drag]:bg-primary/60" />
-
-        <Panel defaultSize={18} minSize={10} maxSize={40} collapsible collapsedSize={0} className="flex h-full min-h-0">
+        <div className="flex h-full min-h-0">
           <section className="flex h-full min-h-0 w-full flex-col bg-[var(--color-panel)] border-r border-border">
             <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-[10px] uppercase tracking-wide text-muted-foreground">
               <span className="font-medium">Explorer</span>
@@ -356,11 +353,9 @@ export function ProjectPage() {
               )}
             </div>
           </section>
-        </Panel>
+        </div>
 
-        <PanelResizeHandle className="w-px bg-border hover:bg-primary/40 data-[resize-handle-state=drag]:bg-primary/60" />
-
-        <Panel defaultSize={60} minSize={30} className="flex h-full min-h-0">
+        <div className="flex h-full min-h-0">
           <section className="flex h-full min-h-0 w-full flex-col">
             <div className="flex items-center gap-1 border-b border-border bg-[var(--color-panel)] px-3 py-2">
               <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-xs">
@@ -493,8 +488,8 @@ export function ProjectPage() {
                 )}
               </div>
           </section>
-        </Panel>
-      </PanelGroup>
+        </div>
+      </div>
     </div>
   );
 }
