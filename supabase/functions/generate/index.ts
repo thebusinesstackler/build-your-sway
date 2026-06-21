@@ -339,7 +339,7 @@ serve(async (req) => {
         summary: parsed.summary || `Updated project with ${MODEL}`,
         fileOps,
         brandKit: parsed.brandKit,
-        diagnostics: { provider: "wavespeed", model: MODEL, fileOps: fileOps.length },
+        diagnostics: { provider: "openai", model: MODEL, fileOps: fileOps.length },
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
