@@ -1,5 +1,5 @@
 import { nanoid } from "nanoid";
-import type { ChatMessage, FileMap, FileOp, Project, Task } from "./types";
+import type { BrandKit, BuildBrief, ChatMessage, FileMap, FileOp, Project, Task } from "./types";
 import { idbDelete, idbGetAll, idbPut } from "./idb";
 
 // Storage strategy:
@@ -116,7 +116,7 @@ function writeProject(p: Project) {
   void idbPut(p).catch((e) => console.error("[store] idbPut failed", e));
 }
 
-export function createProject(name: string, description = ""): Project {
+export function createProject(name: string, description = "", buildBrief?: BuildBrief): Project {
   const now = Date.now();
   const p: Project = {
     id: nanoid(10),
@@ -125,6 +125,7 @@ export function createProject(name: string, description = ""): Project {
     files: {},
     messages: [],
     tasks: [],
+    buildBrief,
     createdAt: now,
     updatedAt: now,
   };
@@ -182,7 +183,7 @@ export function startTask(id: string, prompt: string): Task {
 export function completeTask(
   id: string,
   taskId: string,
-  opts: { fileOps: FileOp[]; summary: string; assistantReply: string }
+  opts: { fileOps: FileOp[]; summary: string; assistantReply: string; brandKit?: BrandKit }
 ) {
   const p = getProject(id)!;
   const task = p.tasks.find((t) => t.id === taskId);
@@ -197,6 +198,7 @@ export function completeTask(
   task.summary = opts.summary;
   task.fileOps = opts.fileOps;
   task.filesAfter = next;
+  if (opts.brandKit) p.brandKit = opts.brandKit;
   p.messages.push({
     id: nanoid(8),
     role: "assistant",

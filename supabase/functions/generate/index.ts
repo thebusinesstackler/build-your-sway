@@ -8,16 +8,20 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-const SYSTEM_PROMPT = `You are SwayBuilder, a Codex-style AI web-app builder that generates and edits production-minded website projects.
+const SYSTEM_PROMPT = `You are SwayBuilder, a Codex-style AI web-app builder that generates and edits production-minded, scroll-stopping websites.
 
 Your output rules:
 - Always work with a virtual project file system. Files are plain text keyed by path (e.g. "index.html", "style.css", "script.js", "components/foo.js").
-- For brand-new projects, default to a self-contained "index.html", "style.css", and "script.js" experience unless the user asks for a framework.
+- For brand-new projects, default to a self-contained "index.html", "style.css", and "script.js" website unless the user asks for a framework.
 - The live in-browser preview can run static HTML/CSS/JS directly. If you create a framework app, include the normal source files and package metadata, but also keep the user informed that a sandbox build/deploy step is required for a true runtime preview.
-- Keep designs clean, modern, responsive, and visually polished. Use semantic HTML and accessible UI.
+- First builds must feel like a premium agency landing page, not a generic starter. Include a conversion-focused hero, compelling headline/subheadline, clear CTA, social proof or trust cues, feature/benefit sections, process or pricing when relevant, testimonials/proof, FAQ, final CTA, and footer.
+- Match the requested mode/vibe. Common modes include Luxury SaaS, Bold creator brand, Local business, E-commerce product, Agency portfolio, App launch page, Event page, Personal brand, Restaurant/hospitality, and Real estate.
+- Create a consistent brand kit: voice, palette, font pairing, button style, visual direction, and animation style. Reuse any supplied brand kit on future edits.
+- Make designs scroll-stopping: strong above-the-fold composition, editorial typography, responsive spacing, tasteful gradients/texture, high-contrast CTAs, cards with depth, sticky/mobile-friendly actions when useful, and subtle JS interactions.
+- Use semantic HTML, accessible UI, keyboard-friendly controls, alt text when applicable, and performant CSS/JS. Avoid external assets unless absolutely necessary.
 - Think like an implementation agent: preserve existing structure, make minimal coherent edits, avoid deleting user work, and explain any follow-up build/deploy steps.
 - For incremental edits, you'll see the current files. ONLY emit file ops for files you actually change or create. Don't rewrite untouched files.
-- After tool calls, your text reply should be a brief, friendly summary of what you did (1-3 sentences, markdown OK).
+- Your chat reply should be friendly and specific: explain what changed, list the most important touched files/sections, mention preview readiness, and suggest 1-3 useful next prompts.
 
 You MUST use the apply_changes tool exactly once per response to deliver file changes.`;
 
@@ -34,6 +38,24 @@ const TOOL = {
           type: "string",
           description: "Short one-line summary of the change (used for the task chip).",
         },
+        reply: {
+          type: "string",
+          description: "Friendly markdown chat reply explaining what changed, what to review in preview, and suggested next steps.",
+        },
+        brandKit: {
+          type: "object",
+          additionalProperties: false,
+          description: "Generated or updated brand system for this project.",
+          properties: {
+            voice: { type: "string" },
+            colors: { type: "array", items: { type: "string" } },
+            fonts: { type: "string" },
+            buttonStyle: { type: "string" },
+            visualDirection: { type: "string" },
+            animationStyle: { type: "string" },
+          },
+          required: ["voice", "colors", "fonts", "buttonStyle", "visualDirection", "animationStyle"],
+        },
         operations: {
           type: "array",
           description: "List of file operations. Use 'write' to create or overwrite, 'delete' to remove.",
@@ -49,7 +71,7 @@ const TOOL = {
           },
         },
       },
-      required: ["summary", "operations"],
+      required: ["summary", "reply", "brandKit", "operations"],
     },
   },
 };
@@ -108,7 +130,7 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const { messages = [], files = {}, userMessage } = await req.json();
+    const { messages = [], files = {}, userMessage, buildBrief = null, brandKit = null } = await req.json();
     const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
     const OPENAI_MODEL = Deno.env.get("OPENAI_MODEL") || "gpt-5.5";
     const OPENAI_BASE_URL = Deno.env.get("OPENAI_BASE_URL") || "https://api.openai.com/v1";
@@ -120,6 +142,10 @@ serve(async (req) => {
       {
         role: "system",
         content: `Current project files:\n\n${filesContext}`,
+      },
+      {
+        role: "system",
+        content: `Project creative brief:\n${JSON.stringify(buildBrief, null, 2)}\n\nExisting brand kit:\n${JSON.stringify(brandKit, null, 2)}`,
       },
       ...messages,
       { role: "user", content: userMessage },
@@ -171,7 +197,7 @@ serve(async (req) => {
       );
     }
 
-    let parsed: { summary: string; operations: any[] };
+    let parsed: { summary: string; reply?: string; brandKit?: any; operations: any[] };
     try {
       parsed = JSON.parse(toolCall.function.arguments);
     } catch (e) {
@@ -203,6 +229,7 @@ serve(async (req) => {
     }
 
     const reply =
+      (parsed.reply && String(parsed.reply).trim()) ||
       (message.content && String(message.content).trim()) ||
       parsed.summary ||
       "Done.";
@@ -212,6 +239,7 @@ serve(async (req) => {
         reply,
         summary: parsed.summary || `Updated project with ${OPENAI_MODEL}`,
         fileOps,
+        brandKit: parsed.brandKit,
         diagnostics: { provider: "openai", model: OPENAI_MODEL, fileOps: fileOps.length },
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }

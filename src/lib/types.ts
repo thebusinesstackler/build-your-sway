@@ -23,6 +23,23 @@ export interface Task {
   createdAt: number;
 }
 
+export interface BuildBrief {
+  businessName?: string;
+  audience?: string;
+  goal?: string;
+  vibe?: string;
+  siteType?: string;
+}
+
+export interface BrandKit {
+  voice: string;
+  colors: string[];
+  fonts: string;
+  buttonStyle: string;
+  visualDirection: string;
+  animationStyle: string;
+}
+
 export type FileOp =
   | { type: "write"; path: string; content: string }
   | { type: "delete"; path: string };
@@ -40,6 +57,8 @@ export interface Project {
   envFilesFound?: string[]; // .env* paths that came in from the repo
   githubOwner?: string;
   githubRepo?: string;
+  buildBrief?: BuildBrief; // structured intake used to strengthen the first prompt
+  brandKit?: BrandKit; // generated brand system reused across future edits
   createdAt: number;
   updatedAt: number;
 }
