@@ -207,10 +207,10 @@ serve(async (req) => {
 
   try {
     const { messages = [], files = {}, userMessage, buildBrief = null, brandKit = null } = await req.json();
-    const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
-    const OPENAI_MODEL = resolveOpenAIModel(Deno.env.get("AI_MODEL"));
-    const BASE_URL = "https://api.openai.com/v1";
-    if (!OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not configured");
+    const WAVESPEED_API_KEY = Deno.env.get("WAVESPEED_API_KEY");
+    const MODEL = resolveModel(Deno.env.get("AI_MODEL"));
+    const BASE_URL = WAVESPEED_BASE_URL;
+    if (!WAVESPEED_API_KEY) throw new Error("WAVESPEED_API_KEY is not configured");
 
     const filesContext = buildFilesContext(files);
 
@@ -231,9 +231,8 @@ serve(async (req) => {
     ];
 
     const requestBody: Record<string, unknown> = {
-      model: OPENAI_MODEL,
+      model: MODEL,
       messages: chatMessages,
-      response_format: { type: "json_object" },
     };
 
     const controller = new AbortController();
@@ -243,7 +242,7 @@ serve(async (req) => {
       resp = await fetch(`${BASE_URL}/chat/completions`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${OPENAI_API_KEY}`,
+          Authorization: `Bearer ${WAVESPEED_API_KEY}`,
           "Content-Type": "application/json",
         },
         signal: controller.signal,
