@@ -8,13 +8,16 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
+import { createFileRoute } from '@tanstack/react-router'
+
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as ProjectIdRouteImport } from './routes/project.$id'
 import { Route as ProjectIdMapRouteImport } from './routes/project.$id.map'
 import { Route as ApiGithubStartRouteImport } from './routes/api/github/start'
 import { Route as ApiGithubCallbackRouteImport } from './routes/api/github/callback'
+
+const ProjectIdLazyRouteImport = createFileRoute('/project/$id')()
 
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
@@ -26,15 +29,15 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ProjectIdRoute = ProjectIdRouteImport.update({
+const ProjectIdLazyRoute = ProjectIdLazyRouteImport.update({
   id: '/project/$id',
   path: '/project/$id',
   getParentRoute: () => rootRouteImport,
-} as any)
+} as any).lazy(() => import('./routes/project.$id.lazy').then((d) => d.Route))
 const ProjectIdMapRoute = ProjectIdMapRouteImport.update({
   id: '/map',
   path: '/map',
-  getParentRoute: () => ProjectIdRoute,
+  getParentRoute: () => ProjectIdLazyRoute,
 } as any)
 const ApiGithubStartRoute = ApiGithubStartRouteImport.update({
   id: '/api/github/start',
@@ -50,7 +53,7 @@ const ApiGithubCallbackRoute = ApiGithubCallbackRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/project/$id': typeof ProjectIdRouteWithChildren
+  '/project/$id': typeof ProjectIdLazyRouteWithChildren
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/start': typeof ApiGithubStartRoute
   '/project/$id/map': typeof ProjectIdMapRoute
@@ -58,7 +61,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/project/$id': typeof ProjectIdRouteWithChildren
+  '/project/$id': typeof ProjectIdLazyRouteWithChildren
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/start': typeof ApiGithubStartRoute
   '/project/$id/map': typeof ProjectIdMapRoute
@@ -67,7 +70,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/project/$id': typeof ProjectIdRouteWithChildren
+  '/project/$id': typeof ProjectIdLazyRouteWithChildren
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/start': typeof ApiGithubStartRoute
   '/project/$id/map': typeof ProjectIdMapRoute
@@ -102,7 +105,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LoginRoute: typeof LoginRoute
-  ProjectIdRoute: typeof ProjectIdRouteWithChildren
+  ProjectIdLazyRoute: typeof ProjectIdLazyRouteWithChildren
   ApiGithubCallbackRoute: typeof ApiGithubCallbackRoute
   ApiGithubStartRoute: typeof ApiGithubStartRoute
 }
@@ -127,7 +130,7 @@ declare module '@tanstack/react-router' {
       id: '/project/$id'
       path: '/project/$id'
       fullPath: '/project/$id'
-      preLoaderRoute: typeof ProjectIdRouteImport
+      preLoaderRoute: typeof ProjectIdLazyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/project/$id/map': {
@@ -135,7 +138,7 @@ declare module '@tanstack/react-router' {
       path: '/map'
       fullPath: '/project/$id/map'
       preLoaderRoute: typeof ProjectIdMapRouteImport
-      parentRoute: typeof ProjectIdRoute
+      parentRoute: typeof ProjectIdLazyRoute
     }
     '/api/github/start': {
       id: '/api/github/start'
@@ -154,22 +157,22 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface ProjectIdRouteChildren {
+interface ProjectIdLazyRouteChildren {
   ProjectIdMapRoute: typeof ProjectIdMapRoute
 }
 
-const ProjectIdRouteChildren: ProjectIdRouteChildren = {
+const ProjectIdLazyRouteChildren: ProjectIdLazyRouteChildren = {
   ProjectIdMapRoute: ProjectIdMapRoute,
 }
 
-const ProjectIdRouteWithChildren = ProjectIdRoute._addFileChildren(
-  ProjectIdRouteChildren,
+const ProjectIdLazyRouteWithChildren = ProjectIdLazyRoute._addFileChildren(
+  ProjectIdLazyRouteChildren,
 )
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
-  ProjectIdRoute: ProjectIdRouteWithChildren,
+  ProjectIdLazyRoute: ProjectIdLazyRouteWithChildren,
   ApiGithubCallbackRoute: ApiGithubCallbackRoute,
   ApiGithubStartRoute: ApiGithubStartRoute,
 }

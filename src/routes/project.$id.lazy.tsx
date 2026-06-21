@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createFileRoute, Link, useSearch } from "@tanstack/react-router";
+import { createLazyFileRoute, Link, useSearch } from "@tanstack/react-router";
 import ReactMarkdown from "react-markdown";
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
 import {
@@ -74,7 +74,7 @@ function CircleCheck(props: IconProps) {
   return <SvgIcon {...props}><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></SvgIcon>;
 }
 
-export const Route = createFileRoute("/project/$id")({
+export const Route = createLazyFileRoute("/project/$id")({
   ssr: false,
   validateSearch: (s: Record<string, unknown>) => ({ q: typeof s.q === "string" ? s.q : undefined }),
   component: ProjectPage,
