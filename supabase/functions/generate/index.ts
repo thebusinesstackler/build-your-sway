@@ -111,7 +111,33 @@ const TOOL = {
 // for the files context so chat history + tool schema fit.
 const MAX_FILES_CONTEXT_CHARS = 700_000;
 const MAX_FILE_CHARS = 20_000;
-const OPENAI_TIMEOUT_MS = 90_000;
+// o1-preview reasons before responding, so it can take noticeably longer than gpt-4o.
+const OPENAI_TIMEOUT_MS = 180_000;
+
+const JSON_ENVELOPE_INSTRUCTIONS = `You MUST respond with ONLY a single JSON object (no prose, no markdown fences) matching this exact TypeScript shape:
+
+{
+  "summary": string,                    // short one-line summary (used as task chip)
+  "reply": string,                      // friendly markdown chat reply
+  "brandKit": {
+    "voice": string,
+    "colors": string[],
+    "fonts": string,
+    "buttonStyle": string,
+    "visualDirection": string,
+    "animationStyle": string
+  },
+  "operations": Array<
+    | { "type": "write", "path": string, "content": string }
+    | { "type": "delete", "path": string }
+  >
+}
+
+Rules:
+- Output a single JSON object and nothing else. No \`\`\`json fences, no commentary.
+- Every string must be valid JSON (escape newlines as \\n, escape quotes as \\").
+- "operations" must contain at least one entry for any build/edit turn.
+- Only include files you actually create or change.`;
 
 const SKIP_DIRS = [
   "node_modules/", "dist/", "build/", ".next/", ".turbo/", ".cache/",
