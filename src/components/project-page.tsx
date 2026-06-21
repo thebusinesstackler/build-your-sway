@@ -345,7 +345,7 @@ export function ProjectPage() {
           </aside>
         </div>
 
-        <div className="flex h-full min-h-0">
+        <div className={`h-full min-h-0 ${mobileTab === "files" ? "flex" : "hidden"} lg:flex`}>
           <section className="flex h-full min-h-0 w-full flex-col bg-[var(--color-panel)] border-r border-border">
             <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-[10px] uppercase tracking-wide text-muted-foreground">
               <span className="font-medium">Explorer</span>
