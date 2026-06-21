@@ -13,7 +13,8 @@ export interface GenerateResponse {
   brandKit?: BrandKit;
 }
 
-const GENERATION_TIMEOUT_MS = 120_000;
+const FAST_TIMEOUT_MS = 120_000;
+const AGENT_TIMEOUT_MS = 10 * 60_000;
 
 type FunctionInvokeError = {
   message?: string;
@@ -26,6 +27,8 @@ type GenerateErrorResponse = Partial<GenerateResponse> & {
   error?: string;
 };
 
+export type GenerationMode = "fast" | "agent";
+
 export async function generate(opts: {
   messages: ChatMessage[];
   files: FileMap;
@@ -33,18 +36,24 @@ export async function generate(opts: {
   buildBrief?: BuildBrief;
   brandKit?: BrandKit;
   signal?: AbortSignal;
+  generationMode?: GenerationMode;
 }): Promise<GenerateResponse> {
   if (opts.signal?.aborted) {
     throw new DOMException("Generation canceled", "AbortError");
   }
 
-  const invokePromise = supabase.functions.invoke("generate", {
+  const mode: GenerationMode = opts.generationMode ?? "fast";
+  const fnName = mode === "agent" ? "generate-agent" : "generate";
+  const timeoutMs = mode === "agent" ? AGENT_TIMEOUT_MS : FAST_TIMEOUT_MS;
+
+  const invokePromise = supabase.functions.invoke(fnName, {
     body: {
       messages: opts.messages.map((m) => ({ role: m.role, content: m.content })),
       files: opts.files,
       userMessage: opts.userMessage,
       buildBrief: opts.buildBrief,
       brandKit: opts.brandKit,
+      generationMode: mode,
     },
   });
 
@@ -53,10 +62,12 @@ export async function generate(opts: {
     timeoutId = setTimeout(() => {
       reject(
         new Error(
-          "Generation timed out after 2 minutes. Try a smaller request or ask for one page/section at a time.",
+          mode === "agent"
+            ? `Agent run timed out after ${Math.round(timeoutMs / 60_000)} minutes. Try a smaller scope or split the task.`
+            : "Generation timed out after 2 minutes. Try a smaller request or ask for one page/section at a time.",
         ),
       );
-    }, GENERATION_TIMEOUT_MS);
+    }, timeoutMs);
   });
 
   const abortPromise = new Promise<never>((_, reject) => {
