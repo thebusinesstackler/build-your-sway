@@ -325,14 +325,7 @@ export function ProjectPage() {
         </div>
       )}
 
-      <div
-        className="min-h-0 flex-1 overflow-hidden lg:grid"
-        style={{
-          gridTemplateColumns: filesCollapsed
-            ? "minmax(300px, 26%) 42px minmax(0, 1fr)"
-            : "minmax(300px, 26%) minmax(220px, 19%) minmax(0, 1fr)",
-        }}
-      >
+      <div className={`min-h-0 flex-1 overflow-hidden lg:grid ${filesCollapsed ? "lg:grid-cols-[minmax(300px,26%)_42px_1fr]" : "lg:grid-cols-[minmax(300px,26%)_minmax(220px,19%)_1fr]"}`}>
         <div className={`h-full min-h-0 ${mobileTab === "chat" ? "flex" : "hidden"} lg:flex`}>
           <aside className="flex h-full min-h-0 w-full flex-col border-r border-border bg-[rgba(16,19,26,0.88)] shadow-2xl shadow-black/30 backdrop-blur">
             <div className="border-b border-border p-3">
