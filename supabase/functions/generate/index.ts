@@ -233,6 +233,7 @@ serve(async (req) => {
     const requestBody: Record<string, unknown> = {
       model: MODEL,
       messages: chatMessages,
+      response_format: { type: "json_object" },
     };
 
     const controller = new AbortController();
