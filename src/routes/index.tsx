@@ -71,12 +71,12 @@ function Home() {
             <span className="font-semibold tracking-tight">SwayBuilder</span>
           </div>
           <a
-            href="https://docs.lovable.dev"
+            href="https://platform.openai.com/docs"
             target="_blank"
             rel="noreferrer"
             className="text-sm text-muted-foreground hover:text-foreground"
           >
-            Docs
+            OpenAI Docs
           </a>
         </div>
       </header>
@@ -85,14 +85,14 @@ function Home() {
       <section className="mx-auto max-w-3xl px-6 pt-20 pb-12 text-center">
         <div className="inline-flex items-center gap-2 rounded-full border border-border bg-[var(--color-panel)] px-3 py-1 text-xs text-muted-foreground">
           <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-          AI-powered no-code builder
+          Codex-powered no-code builder
         </div>
         <h1 className="mt-6 text-5xl font-semibold tracking-tight">
           Describe an app.<br />
           <span className="text-muted-foreground">Watch it build itself.</span>
         </h1>
         <p className="mt-4 text-base text-muted-foreground">
-          Type what you want, get a working web app. Iterate through chat.
+          Type what you want, get a working web app. Iterate through a Codex-style chat.
         </p>
 
         <div className="mt-10 rounded-xl border border-border bg-[var(--color-panel)] p-3 shadow-2xl shadow-black/40 focus-within:border-primary/60 transition">

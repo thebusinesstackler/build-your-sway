@@ -149,6 +149,13 @@ export function renameProject(id: string, name: string) {
   writeProject(p);
 }
 
+export function saveFile(id: string, path: string, content: string) {
+  const p = getProject(id);
+  if (!p) return;
+  p.files = { ...p.files, [path]: content };
+  writeProject(p);
+}
+
 export function addMessage(id: string, msg: Omit<ChatMessage, "id" | "createdAt">) {
   const p = getProject(id);
   if (!p) return null;

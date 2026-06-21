@@ -19,6 +19,7 @@ import {
   completeTask,
   failTask,
   restoreTask,
+  saveFile,
   saveProject,
   setSitePreview,
   setThumbnail,
@@ -45,7 +46,7 @@ function ProjectPage() {
   const project = useProject(id);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<"preview" | "code">("code");
+  const [view, setView] = useState<"preview" | "code" | "changes" | "logs">("preview");
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [autoSent, setAutoSent] = useState(false);
   const [reimporting, setReimporting] = useState(false);
@@ -327,6 +328,18 @@ function ProjectPage() {
                 >
                   <Eye className="h-3 w-3" /> Preview
                 </button>
+                <button
+                  onClick={() => setView("changes")}
+                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 ${view === "changes" ? "bg-accent text-foreground" : "text-muted-foreground"}`}
+                >
+                  Changes
+                </button>
+                <button
+                  onClick={() => setView("logs")}
+                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 ${view === "logs" ? "bg-accent text-foreground" : "text-muted-foreground"}`}
+                >
+                  Logs
+                </button>
               </div>
               {view === "code" && activeFile && (
                 <span className="ml-2 truncate font-mono text-[11px] text-muted-foreground">{activeFile}</span>
@@ -374,7 +387,7 @@ function ProjectPage() {
               </div>
             </div>
 
-            {view === "preview" && pageList.length > 0 && (
+              {view === "preview" && pageList.length > 0 && (
               <div className="flex items-center gap-1 overflow-x-auto border-b border-border bg-background/40 px-2 py-1">
                 <span className="px-1 text-[10px] uppercase tracking-wide text-muted-foreground">Pages</span>
                 {pageList.map((p) => {
@@ -395,10 +408,10 @@ function ProjectPage() {
               </div>
             )}
 
-            <div className="min-h-0 flex-1 overflow-hidden bg-background">
-              {view === "preview" ? (
-                project.siteUrl || project.screenshotUrl ? (
-                  <SitePreview project={project} />
+              <div className="min-h-0 flex-1 overflow-hidden bg-background">
+                {view === "preview" ? (
+                  project.siteUrl || project.screenshotUrl ? (
+                    <SitePreview project={project} />
                 ) : !previewable ? (
                   <NoPreviewHint
                     hasGithub={!!(project.githubOwner && project.githubRepo)}
@@ -409,16 +422,123 @@ function ProjectPage() {
                 ) : (
                   <PreviewFrame doc={previewDoc} projectId={project.id} />
                 )
-              ) : (
-                <CodeEditor
-                  path={activeFile}
-                  value={activeFile ? (files[activeFile] ?? "") : "// Select a file from the explorer"}
-                />
-              )}
-            </div>
+                ) : view === "changes" ? (
+                  <ChangesPanel tasks={project.tasks} />
+                ) : view === "logs" ? (
+                  <LogsPanel tasks={project.tasks} />
+                ) : (
+                  <CodeEditor
+                    path={activeFile}
+                    value={activeFile ? (files[activeFile] ?? "") : "// Select a file from the explorer"}
+                    onChange={
+                      activeFile
+                        ? (content) => saveFile(project.id, activeFile, content)
+                        : undefined
+                    }
+                  />
+                )}
+              </div>
           </section>
         </Panel>
       </PanelGroup>
+    </div>
+  );
+}
+
+function ChangesPanel({ tasks }: { tasks: Task[] }) {
+  const applied = [...tasks].reverse().filter((task) => task.fileOps?.length);
+  if (applied.length === 0) {
+    return (
+      <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">
+        No AI file changes yet. Ask SwayBuilder for a change, then review the touched files here.
+      </div>
+    );
+  }
+  return (
+    <div className="h-full overflow-auto p-4">
+      <div className="mb-3 text-xs uppercase tracking-wide text-muted-foreground">Recent changes</div>
+      <div className="space-y-3">
+        {applied.map((task) => (
+          <div key={task.id} className="rounded-lg border border-border bg-[var(--color-panel)] p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="truncate text-sm font-medium">{task.summary ?? task.prompt}</div>
+                <div className="mt-0.5 text-[11px] text-muted-foreground">
+                  {new Date(task.createdAt).toLocaleString()} · {task.fileOps?.length ?? 0} file operation(s)
+                </div>
+              </div>
+              <span className="rounded border border-emerald-500/30 px-2 py-0.5 text-[10px] text-emerald-400">
+                {task.status}
+              </span>
+            </div>
+            <div className="divide-y divide-border overflow-hidden rounded border border-border bg-background">
+              {task.fileOps?.map((op, i) => (
+                <div key={`${task.id}-${i}`} className="flex items-center gap-3 px-3 py-2 text-xs">
+                  <span
+                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                      op.type === "write"
+                        ? "bg-emerald-500/10 text-emerald-400"
+                        : "bg-destructive/10 text-destructive"
+                    }`}
+                  >
+                    {op.type}
+                  </span>
+                  <span className="truncate font-mono text-muted-foreground">{op.path}</span>
+                  {op.type === "write" && (
+                    <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
+                      {op.content.length.toLocaleString()} chars
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LogsPanel({ tasks }: { tasks: Task[] }) {
+  const items = [...tasks].reverse();
+  if (items.length === 0) {
+    return (
+      <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">
+        No build activity yet. Future Codex sandbox/build logs will appear here.
+      </div>
+    );
+  }
+  return (
+    <div className="h-full overflow-auto bg-[#070708] p-4 font-mono text-xs">
+      <div className="mb-3 text-muted-foreground">agent activity</div>
+      <div className="space-y-2">
+        {items.map((task) => (
+          <div key={task.id} className="rounded border border-border bg-background/50 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded px-1.5 py-0.5 text-[10px] ${
+                  task.status === "done"
+                    ? "bg-emerald-500/10 text-emerald-400"
+                    : task.status === "failed"
+                      ? "bg-destructive/10 text-destructive"
+                      : "bg-primary/10 text-primary"
+                }`}
+              >
+                {task.status}
+              </span>
+              <span className="text-muted-foreground">{new Date(task.createdAt).toLocaleTimeString()}</span>
+              <span className="truncate text-foreground">{task.prompt}</span>
+            </div>
+            {task.summary && <div className="mt-2 text-muted-foreground">summary: {task.summary}</div>}
+            {task.error && <div className="mt-2 text-destructive">error: {task.error}</div>}
+            <div className="mt-2 text-muted-foreground">
+              files: before {Object.keys(task.filesBefore).length}
+              {task.filesAfter ? ` → after ${Object.keys(task.filesAfter).length}` : ""}
+              {task.fileOps ? ` · ops ${task.fileOps.length}` : ""}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -682,23 +802,25 @@ function PushToGithub({ project }: { project: Project }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<"idle" | "pushing" | "done" | "error">("idle");
   const [error, setError] = useState<string>("");
-  const [result, setResult] = useState<{ url: string; filesPushed: number } | null>(null);
+  const [result, setResult] = useState<{ url: string; filesPushed: number; pullRequestUrl?: string | null } | null>(null);
 
   // Try to parse the source repo from the import description
   const match = project.description?.match(/github\.com\/([\w.-]+)\/([\w.-]+)/i);
   const [owner, setOwner] = useState(match?.[1] ?? "");
   const [repo, setRepo] = useState(match?.[2] ?? "");
-  const [branch, setBranch] = useState("main");
+  const [baseBranch, setBaseBranch] = useState("main");
+  const [branch, setBranch] = useState(() => `swaybuilder/${project.id}`);
   const [message, setMessage] = useState(`Update from SwayBuilder`);
+  const [openPullRequest, setOpenPullRequest] = useState(true);
 
   async function push() {
     setStatus("pushing");
     setError("");
     try {
       const r = await pushRepoServer({
-        data: { owner, repo, branch, message, files: project.files },
+        data: { owner, repo, baseBranch, branch, message, files: project.files, openPullRequest },
       });
-      setResult({ url: r.url, filesPushed: r.filesPushed });
+      setResult({ url: r.url, filesPushed: r.filesPushed, pullRequestUrl: r.pullRequestUrl });
       setStatus("done");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -732,18 +854,35 @@ function PushToGithub({ project }: { project: Project }) {
                 className="rounded border border-border bg-background px-2 py-1"
               />
             </div>
-            <input
-              value={branch}
-              onChange={(e) => setBranch(e.target.value)}
-              placeholder="branch"
-              className="w-full rounded border border-border bg-background px-2 py-1"
-            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={baseBranch}
+                onChange={(e) => setBaseBranch(e.target.value)}
+                placeholder="base branch"
+                className="rounded border border-border bg-background px-2 py-1"
+              />
+              <input
+                value={branch}
+                onChange={(e) => setBranch(e.target.value)}
+                placeholder="working branch"
+                className="rounded border border-border bg-background px-2 py-1"
+              />
+            </div>
             <input
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="commit message"
               className="w-full rounded border border-border bg-background px-2 py-1"
             />
+            <label className="flex items-start gap-2 rounded border border-border bg-background p-2 text-[11px] text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={openPullRequest}
+                onChange={(e) => setOpenPullRequest(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>Create a working branch and open a pull request instead of pushing directly to the base branch.</span>
+            </label>
             <button
               onClick={push}
               disabled={status === "pushing" || !owner || !repo}
@@ -754,16 +893,23 @@ function PushToGithub({ project }: { project: Project }) {
               ) : status === "done" ? (
                 <><Check className="h-3 w-3" /> Pushed</>
               ) : (
-                <>Commit & push</>
+                <>Commit & PR</>
               )}
             </button>
             {status === "error" && (
               <div className="text-destructive">{error}</div>
             )}
             {status === "done" && result && (
-              <a href={result.url} target="_blank" rel="noreferrer" className="block truncate text-primary hover:underline">
-                View commit ({result.filesPushed} files) →
-              </a>
+              <div className="space-y-1">
+                {result.pullRequestUrl && (
+                  <a href={result.pullRequestUrl} target="_blank" rel="noreferrer" className="block truncate text-primary hover:underline">
+                    View pull request →
+                  </a>
+                )}
+                <a href={result.url} target="_blank" rel="noreferrer" className="block truncate text-primary hover:underline">
+                  View commit ({result.filesPushed} files) →
+                </a>
+              </div>
             )}
             <div className="text-muted-foreground">
               Requires write access on the token to <code>{owner}/{repo}</code>.
@@ -774,4 +920,3 @@ function PushToGithub({ project }: { project: Project }) {
     </div>
   );
 }
-
