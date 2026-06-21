@@ -242,7 +242,7 @@ serve(async (req) => {
       resp = await fetch(`${BASE_URL}/chat/completions`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${WAVESPEED_API_KEY}`,
+          Authorization: `Bearer ${OPENAI_API_KEY}`,
           "Content-Type": "application/json",
         },
         signal: controller.signal,
