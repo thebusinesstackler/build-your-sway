@@ -186,7 +186,7 @@ serve(async (req) => {
     const timeout = setTimeout(() => controller.abort(), OPENAI_TIMEOUT_MS);
     let resp: Response;
     try {
-      resp = await fetch(`${BASE_URL}/chat/completions`, {
+      resp = await fetch(`${BASE_URL}/responses`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${OPENAI_API_KEY}`,
@@ -195,9 +195,9 @@ serve(async (req) => {
         signal: controller.signal,
         body: JSON.stringify({
           model: OPENAI_MODEL,
-          messages: chatMessages,
+          input: chatMessages,
           tools: [TOOL],
-          tool_choice: { type: "function", function: { name: "apply_changes" } },
+          tool_choice: { type: "function", name: "apply_changes" },
         }),
       });
     } catch (e) {
@@ -240,10 +240,16 @@ serve(async (req) => {
     }
 
     const data = await resp.json();
-    const choice = data.choices?.[0];
-    const message = choice?.message;
-    const toolCall = message?.tool_calls?.[0];
-    if (!toolCall || toolCall.function?.name !== "apply_changes") {
+    // Responses API: output is an array containing message and/or function_call items.
+    const outputs: any[] = Array.isArray(data.output) ? data.output : [];
+    const toolCall = outputs.find((o) => o.type === "function_call" && o.name === "apply_changes");
+    const messageItem = outputs.find((o) => o.type === "message");
+    const messageText = messageItem?.content
+      ?.map((c: any) => c.text || "")
+      .filter(Boolean)
+      .join("\n");
+
+    if (!toolCall) {
       return new Response(
         JSON.stringify({ error: "Model did not return file changes. Please try again." }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -252,7 +258,7 @@ serve(async (req) => {
 
     let parsed: { summary: string; reply?: string; brandKit?: any; operations: any[] };
     try {
-      parsed = JSON.parse(toolCall.function.arguments);
+      parsed = JSON.parse(toolCall.arguments);
     } catch (e) {
       return new Response(
         JSON.stringify({ error: "Failed to parse tool call arguments." }),
