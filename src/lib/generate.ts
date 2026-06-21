@@ -5,6 +5,11 @@ export interface GenerateResponse {
   reply: string;
   summary: string;
   fileOps: FileOp[];
+  diagnostics?: {
+    provider: string;
+    model: string;
+    fileOps: number;
+  };
 }
 
 export async function generate(opts: {

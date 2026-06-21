@@ -193,13 +193,27 @@ serve(async (req) => {
       })
       .filter(Boolean);
 
+    if (fileOps.length === 0) {
+      return new Response(
+        JSON.stringify({
+          error: "Codex returned no file changes. Try a more specific build request, or check the model/tool configuration.",
+        }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const reply =
       (message.content && String(message.content).trim()) ||
       parsed.summary ||
       "Done.";
 
     return new Response(
-      JSON.stringify({ reply, summary: parsed.summary || "Updated project", fileOps }),
+      JSON.stringify({
+        reply,
+        summary: parsed.summary || `Updated project with ${OPENAI_MODEL}`,
+        fileOps,
+        diagnostics: { provider: "openai", model: OPENAI_MODEL, fileOps: fileOps.length },
+      }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (e) {

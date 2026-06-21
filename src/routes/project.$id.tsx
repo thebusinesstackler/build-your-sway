@@ -8,8 +8,6 @@ import {
   Code2,
   RotateCcw,
   ExternalLink,
-  Github,
-  Check,
   Download,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -28,10 +26,11 @@ import {
 import { useProject } from "@/lib/useProject";
 import { generate } from "@/lib/generate";
 import { composePreview } from "@/lib/preview";
-import { getSitePreview, importRepoServer, pushRepoServer } from "@/lib/github.functions";
+import { getSitePreview, importRepoServer } from "@/lib/github.functions";
 import { FileTree } from "@/components/file-tree";
 import { CodeEditor } from "@/components/code-editor";
 import { ConnectGithubButton } from "@/components/connect-github-button";
+import { PushToGithub } from "@/components/push-to-github";
 import type { Project, Task } from "@/lib/types";
 
 export const Route = createFileRoute("/project/$id")({
@@ -395,7 +394,10 @@ function ProjectPage() {
                   return (
                     <button
                       key={p}
-                      onClick={() => { setActivePage(p); setActiveFile(p); }}
+                      onClick={() => {
+                        setActivePage(p);
+                        setActiveFile(p);
+                      }}
                       title={p}
                       className={`shrink-0 rounded px-2 py-1 text-[11px] font-mono transition-colors ${
                         activePage === p ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
@@ -422,6 +424,22 @@ function ProjectPage() {
                 ) : (
                   <PreviewFrame doc={previewDoc} projectId={project.id} />
                 )
+              ) : view === "changes" ? (
+                <ChangesPanel tasks={project.tasks} />
+              ) : view === "logs" ? (
+                <LogsPanel tasks={project.tasks} />
+              ) : (
+                <CodeEditor
+                  path={activeFile}
+                  value={activeFile ? (files[activeFile] ?? "") : "// Select a file from the explorer"}
+                  onChange={
+                    activeFile
+                      ? (content) => saveFile(project.id, activeFile, content)
+                      : undefined
+                  }
+                />
+              )}
+            </div>
                 ) : view === "changes" ? (
                   <ChangesPanel tasks={project.tasks} />
                 ) : view === "logs" ? (
@@ -503,6 +521,18 @@ function LogsPanel({ tasks }: { tasks: Task[] }) {
   const items = [...tasks].reverse();
   if (items.length === 0) {
     return (
+      <div className="flex h-full items-center justify-center p-6">
+        <div className="max-w-lg rounded-lg border border-border bg-[var(--color-panel)] p-5 text-sm">
+          <div className="mb-2 font-semibold text-foreground">Codex status</div>
+          <p className="text-muted-foreground">
+            No build activity yet. Send a prompt and this panel will show whether Codex returned file changes,
+            how many files changed, and any generation errors.
+          </p>
+          <div className="mt-4 rounded border border-border bg-background p-3 font-mono text-[11px] text-muted-foreground">
+            Required server env: OPENAI_API_KEY<br />
+            Optional: OPENAI_MODEL, OPENAI_BASE_URL
+          </div>
+        </div>
       <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">
         No build activity yet. Future Codex sandbox/build logs will appear here.
       </div>
