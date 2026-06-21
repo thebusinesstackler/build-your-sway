@@ -92,6 +92,7 @@ export function ProjectPage() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<"preview" | "code" | "changes" | "logs">("preview");
+  const [mobileTab, setMobileTab] = useState<"chat" | "files" | "workspace">("chat");
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [autoSent, setAutoSent] = useState(false);
   const [reimporting, setReimporting] = useState(false);
