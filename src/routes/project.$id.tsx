@@ -1,15 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useSearch } from "@tanstack/react-router";
-import {
-  Sparkles,
-  Send,
-  Eye,
-  Code,
-  RotateCcw,
-  ExternalLink,
-  Download,
-  CircleCheck,
-} from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
 import {
@@ -32,6 +22,57 @@ import { CodeEditor } from "@/components/code-editor";
 import { ConnectGithubButton } from "@/components/connect-github-button";
 import { PushToGithub } from "@/components/push-to-github";
 import type { Project, Task } from "@/lib/types";
+
+type IconProps = { className?: string };
+
+function SvgIcon({ className, children }: IconProps & { children: React.ReactNode }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+function Sparkles(props: IconProps) {
+  return <SvgIcon {...props}><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z" /><path d="m19 15 .7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7L19 15Z" /><path d="m5 4 .7 2.3L8 7l-2.3.7L5 10l-.7-2.3L2 7l2.3-.7L5 4Z" /></SvgIcon>;
+}
+
+function Send(props: IconProps) {
+  return <SvgIcon {...props}><path d="m22 2-7 20-4-9-9-4 20-7Z" /><path d="M22 2 11 13" /></SvgIcon>;
+}
+
+function Eye(props: IconProps) {
+  return <SvgIcon {...props}><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></SvgIcon>;
+}
+
+function Code(props: IconProps) {
+  return <SvgIcon {...props}><path d="m16 18 6-6-6-6" /><path d="m8 6-6 6 6 6" /></SvgIcon>;
+}
+
+function RotateCcw(props: IconProps) {
+  return <SvgIcon {...props}><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 3v6h6" /></SvgIcon>;
+}
+
+function ExternalLink(props: IconProps) {
+  return <SvgIcon {...props}><path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></SvgIcon>;
+}
+
+function Download(props: IconProps) {
+  return <SvgIcon {...props}><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></SvgIcon>;
+}
+
+function CircleCheck(props: IconProps) {
+  return <SvgIcon {...props}><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></SvgIcon>;
+}
 
 export const Route = createFileRoute("/project/$id")({
   ssr: false,
