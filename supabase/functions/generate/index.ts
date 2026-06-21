@@ -284,7 +284,7 @@ serve(async (req) => {
 
     const reply =
       (parsed.reply && String(parsed.reply).trim()) ||
-      (messageText && messageText.trim()) ||
+      (message?.content && String(message.content).trim()) ||
       parsed.summary ||
       "Done.";
 
