@@ -164,7 +164,7 @@ serve(async (req) => {
   try {
     const { messages = [], files = {}, userMessage, buildBrief = null, brandKit = null } = await req.json();
     const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
-    const OPENAI_MODEL = Deno.env.get("AI_MODEL") || "gpt-4o";
+    const OPENAI_MODEL = Deno.env.get("AI_MODEL") || "gpt-5-codex";
     const BASE_URL = "https://api.openai.com/v1";
     if (!OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not configured");
 
