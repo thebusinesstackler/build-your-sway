@@ -249,16 +249,16 @@ export function ProjectPage() {
 
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
-      <header className="flex items-center justify-between border-b border-border bg-[var(--color-panel)] px-4 py-2">
-        <Link to="/" className="flex items-center gap-2">
-          <div className="grid h-6 w-6 place-items-center rounded bg-primary text-primary-foreground">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-[var(--color-panel)] px-3 py-2 sm:px-4">
+        <Link to="/" className="flex min-w-0 items-center gap-2">
+          <div className="grid h-6 w-6 shrink-0 place-items-center rounded bg-primary text-primary-foreground">
             <Sparkles className="h-3.5 w-3.5" />
           </div>
           <span className="text-sm font-semibold">SwayBuilder</span>
           <span className="text-muted-foreground">/</span>
-          <span className="max-w-[40ch] truncate text-sm">{project.name}</span>
+          <span className="max-w-[18ch] truncate text-sm sm:max-w-[40ch]">{project.name}</span>
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <ConnectGithubButton />
           {project.githubOwner && project.githubRepo && (
             <button
@@ -268,7 +268,7 @@ export function ProjectPage() {
               title="Re-fetch files from GitHub"
             >
               {reimporting ? <Spinner className="h-3 w-3" /> : <Download className="h-3 w-3" />}
-              {reimporting ? "Importing…" : "Reimport"}
+              <span className="hidden sm:inline">{reimporting ? "Importing…" : "Reimport"}</span>
             </button>
           )}
           <PushToGithub project={project} />
@@ -279,10 +279,27 @@ export function ProjectPage() {
             }}
             className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
           >
-            <ExternalLink className="h-3 w-3" /> Open
+            <ExternalLink className="h-3 w-3" /> <span className="hidden sm:inline">Open</span>
           </button>
         </div>
       </header>
+
+      {/* Mobile tab switcher */}
+      <div className="flex border-b border-border bg-[var(--color-panel)] lg:hidden">
+        {(["chat", "files", "workspace"] as const).map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setMobileTab(tab)}
+            className={`flex-1 px-3 py-2 text-xs font-medium capitalize transition-colors ${
+              mobileTab === tab
+                ? "border-b-2 border-primary text-foreground"
+                : "text-muted-foreground"
+            }`}
+          >
+            {tab}
+          </button>
+        ))}
+      </div>
 
       {project.envFilesFound && project.envFilesFound.length > 0 && (
         <div className="border-b border-border bg-amber-500/5 px-4 py-1.5 text-[11px] text-amber-300/90">
