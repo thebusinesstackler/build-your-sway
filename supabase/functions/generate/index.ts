@@ -56,53 +56,54 @@ const SYSTEM_PROMPT = `You are SwayBuilder, an elite AI web designer + developer
 # Chat reply
 - Friendly, specific markdown. Explain what was built/changed, call out 2-3 standout sections, confirm preview readiness, and suggest 2-3 sharp next prompts (e.g. "Add a pricing page", "Switch to a dark editorial palette", "Add a contact form").`;
 
-// Responses API tool shape (flat — no nested `function`)
 const TOOL = {
   type: "function",
-  name: "apply_changes",
-  description: "Apply a set of file operations to the project and provide a short summary.",
-  parameters: {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      summary: {
-        type: "string",
-        description: "Short one-line summary of the change (used for the task chip).",
-      },
-      reply: {
-        type: "string",
-        description: "Friendly markdown chat reply explaining what changed, what to review in preview, and suggested next steps.",
-      },
-      brandKit: {
-        type: "object",
-        additionalProperties: false,
-        description: "Generated or updated brand system for this project.",
-        properties: {
-          voice: { type: "string" },
-          colors: { type: "array", items: { type: "string" } },
-          fonts: { type: "string" },
-          buttonStyle: { type: "string" },
-          visualDirection: { type: "string" },
-          animationStyle: { type: "string" },
+  function: {
+    name: "apply_changes",
+    description: "Apply a set of file operations to the project and provide a short summary.",
+    parameters: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        summary: {
+          type: "string",
+          description: "Short one-line summary of the change (used for the task chip).",
         },
-        required: ["voice", "colors", "fonts", "buttonStyle", "visualDirection", "animationStyle"],
-      },
-      operations: {
-        type: "array",
-        description: "List of file operations. Use 'write' to create or overwrite, 'delete' to remove.",
-        items: {
+        reply: {
+          type: "string",
+          description: "Friendly markdown chat reply explaining what changed, what to review in preview, and suggested next steps.",
+        },
+        brandKit: {
           type: "object",
           additionalProperties: false,
+          description: "Generated or updated brand system for this project.",
           properties: {
-            type: { type: "string", enum: ["write", "delete"] },
-            path: { type: "string", description: "Relative file path, e.g. 'index.html' or 'js/main.js'." },
-            content: { type: "string", description: "Full file content. Required for write." },
+            voice: { type: "string" },
+            colors: { type: "array", items: { type: "string" } },
+            fonts: { type: "string" },
+            buttonStyle: { type: "string" },
+            visualDirection: { type: "string" },
+            animationStyle: { type: "string" },
           },
-          required: ["type", "path"],
+          required: ["voice", "colors", "fonts", "buttonStyle", "visualDirection", "animationStyle"],
+        },
+        operations: {
+          type: "array",
+          description: "List of file operations. Use 'write' to create or overwrite, 'delete' to remove.",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              type: { type: "string", enum: ["write", "delete"] },
+              path: { type: "string", description: "Relative file path, e.g. 'index.html' or 'js/main.js'." },
+              content: { type: "string", description: "Full file content. Required for write." },
+            },
+            required: ["type", "path"],
+          },
         },
       },
+      required: ["summary", "reply", "brandKit", "operations"],
     },
-    required: ["summary", "reply", "brandKit", "operations"],
   },
 };
 
@@ -163,7 +164,7 @@ serve(async (req) => {
   try {
     const { messages = [], files = {}, userMessage, buildBrief = null, brandKit = null } = await req.json();
     const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
-    const OPENAI_MODEL = Deno.env.get("AI_MODEL") || "gpt-5-codex";
+    const OPENAI_MODEL = Deno.env.get("AI_MODEL") || "gpt-4o";
     const BASE_URL = "https://api.openai.com/v1";
     if (!OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not configured");
 
@@ -186,7 +187,7 @@ serve(async (req) => {
     const timeout = setTimeout(() => controller.abort(), OPENAI_TIMEOUT_MS);
     let resp: Response;
     try {
-      resp = await fetch(`${BASE_URL}/responses`, {
+      resp = await fetch(`${BASE_URL}/chat/completions`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${OPENAI_API_KEY}`,
@@ -195,9 +196,9 @@ serve(async (req) => {
         signal: controller.signal,
         body: JSON.stringify({
           model: OPENAI_MODEL,
-          input: chatMessages,
+          messages: chatMessages,
           tools: [TOOL],
-          tool_choice: { type: "function", name: "apply_changes" },
+          tool_choice: { type: "function", function: { name: "apply_changes" } },
         }),
       });
     } catch (e) {
@@ -240,16 +241,10 @@ serve(async (req) => {
     }
 
     const data = await resp.json();
-    // Responses API: output is an array containing message and/or function_call items.
-    const outputs: any[] = Array.isArray(data.output) ? data.output : [];
-    const toolCall = outputs.find((o) => o.type === "function_call" && o.name === "apply_changes");
-    const messageItem = outputs.find((o) => o.type === "message");
-    const messageText = messageItem?.content
-      ?.map((c: any) => c.text || "")
-      .filter(Boolean)
-      .join("\n");
-
-    if (!toolCall) {
+    const choice = data.choices?.[0];
+    const message = choice?.message;
+    const toolCall = message?.tool_calls?.[0];
+    if (!toolCall || toolCall.function?.name !== "apply_changes") {
       return new Response(
         JSON.stringify({ error: "Model did not return file changes. Please try again." }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -258,7 +253,7 @@ serve(async (req) => {
 
     let parsed: { summary: string; reply?: string; brandKit?: any; operations: any[] };
     try {
-      parsed = JSON.parse(toolCall.arguments);
+      parsed = JSON.parse(toolCall.function.arguments);
     } catch (e) {
       return new Response(
         JSON.stringify({ error: "Failed to parse tool call arguments." }),
@@ -289,7 +284,7 @@ serve(async (req) => {
 
     const reply =
       (parsed.reply && String(parsed.reply).trim()) ||
-      (messageText && messageText.trim()) ||
+      (message?.content && String(message.content).trim()) ||
       parsed.summary ||
       "Done.";
 
