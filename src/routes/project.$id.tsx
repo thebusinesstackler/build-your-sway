@@ -3,7 +3,7 @@ import { createFileRoute, Link, useSearch } from "@tanstack/react-router";
 import {
   Sparkles,
   Send,
-  Loader2,
+  LoaderCircle as Loader2,
   Eye,
   Code2,
   RotateCcw,
