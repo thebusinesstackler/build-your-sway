@@ -241,16 +241,10 @@ serve(async (req) => {
     }
 
     const data = await resp.json();
-    // Responses API: output is an array containing message and/or function_call items.
-    const outputs: any[] = Array.isArray(data.output) ? data.output : [];
-    const toolCall = outputs.find((o) => o.type === "function_call" && o.name === "apply_changes");
-    const messageItem = outputs.find((o) => o.type === "message");
-    const messageText = messageItem?.content
-      ?.map((c: any) => c.text || "")
-      .filter(Boolean)
-      .join("\n");
-
-    if (!toolCall) {
+    const choice = data.choices?.[0];
+    const message = choice?.message;
+    const toolCall = message?.tool_calls?.[0];
+    if (!toolCall || toolCall.function?.name !== "apply_changes") {
       return new Response(
         JSON.stringify({ error: "Model did not return file changes. Please try again." }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -259,7 +253,7 @@ serve(async (req) => {
 
     let parsed: { summary: string; reply?: string; brandKit?: any; operations: any[] };
     try {
-      parsed = JSON.parse(toolCall.arguments);
+      parsed = JSON.parse(toolCall.function.arguments);
     } catch (e) {
       return new Response(
         JSON.stringify({ error: "Failed to parse tool call arguments." }),
