@@ -30,7 +30,7 @@ const ProjectIdRoute = ProjectIdRouteImport.update({
   id: '/project/$id',
   path: '/project/$id',
   getParentRoute: () => rootRouteImport,
-} as any)
+} as any).lazy(() => import('./routes/project.$id.lazy').then((d) => d.Route))
 const ProjectIdMapRoute = ProjectIdMapRouteImport.update({
   id: '/map',
   path: '/map',
