@@ -178,11 +178,11 @@ serve(async (req) => {
     const resp = await fetch(`${BASE_URL}/chat/completions`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
+        Authorization: `Bearer ${OPENAI_API_KEY}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: MODEL,
+        model: OPENAI_MODEL,
         messages: chatMessages,
         tools: [TOOL],
         tool_choice: { type: "function", function: { name: "apply_changes" } },
