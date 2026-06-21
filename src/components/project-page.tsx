@@ -97,6 +97,13 @@ export function ProjectPage() {
   const abortRef = useRef<AbortController | null>(null);
   const [view, setView] = useState<"preview" | "code" | "changes" | "logs">("preview");
   const [mode, setMode] = useState<"chat" | "build">("chat");
+  const [genMode, setGenMode] = useState<"fast" | "agent">(() => {
+    if (typeof window === "undefined") return "fast";
+    return (localStorage.getItem("swaybuilder.genMode") as "fast" | "agent") || "fast";
+  });
+  useEffect(() => {
+    if (typeof window !== "undefined") localStorage.setItem("swaybuilder.genMode", genMode);
+  }, [genMode]);
   const [filesCollapsed, setFilesCollapsed] = useState(false);
   const [previewSize, setPreviewSize] = useState<"desktop" | "tablet" | "mobile">("desktop");
   const [mobileTab, setMobileTab] = useState<"chat" | "files" | "workspace">("chat");
@@ -376,7 +383,27 @@ export function ProjectPage() {
                   rows={2}
                 />
                 <div className="flex items-center justify-between px-2 pb-1.5">
-                  <span className="text-[10px] text-muted-foreground">↵ send · ⇧↵ newline</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] text-muted-foreground">↵ send · ⇧↵ newline</span>
+                    <div className="ml-1 inline-flex overflow-hidden rounded border border-border text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() => setGenMode("fast")}
+                        className={`px-1.5 py-0.5 ${genMode === "fast" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                        title="Fast: single OpenAI call (current generator)"
+                      >
+                        Fast
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setGenMode("agent")}
+                        className={`px-1.5 py-0.5 border-l border-border ${genMode === "agent" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                        title="Agent: external Codex worker (slower, runs build/checks)"
+                      >
+                        Agent
+                      </button>
+                    </div>
+                  </div>
                   <button
                     onClick={() => {
                       if (busy) { cancelGeneration(); return; }
