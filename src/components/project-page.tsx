@@ -95,6 +95,9 @@ export function ProjectPage() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<"preview" | "code" | "changes" | "logs">("preview");
+  const [mode, setMode] = useState<"chat" | "build">("chat");
+  const [filesCollapsed, setFilesCollapsed] = useState(false);
+  const [previewSize, setPreviewSize] = useState<"desktop" | "tablet" | "mobile">("desktop");
   const [mobileTab, setMobileTab] = useState<"chat" | "files" | "workspace">("chat");
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [autoSent, setAutoSent] = useState(false);
@@ -224,9 +227,12 @@ export function ProjectPage() {
         assistantReply: res.reply,
         brandKit: res.brandKit,
       });
+      const firstWritten = res.fileOps.find((op) => op.type === "write");
+      if (firstWritten) setActiveFile(firstWritten.path);
       if (res.fileOps.some((op) => op.type === "write" && op.path.endsWith(".html"))) {
         setView("preview");
       }
+      setMode("chat");
     } catch (e: any) {
       failTask(project.id, task.id, e?.message || "Generation failed");
     } finally {
@@ -259,7 +265,7 @@ export function ProjectPage() {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-background text-foreground">
+    <div className="flex h-screen flex-col bg-[radial-gradient(circle_at_top_left,rgba(124,58,237,0.16),transparent_32%),radial-gradient(circle_at_top_right,rgba(56,189,248,0.10),transparent_30%),var(--color-background)] text-foreground">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-[var(--color-panel)] px-3 py-2 sm:px-4">
         <Link to="/" className="flex min-w-0 items-center gap-2">
           <div className="grid h-6 w-6 shrink-0 place-items-center rounded bg-primary text-primary-foreground">
@@ -319,13 +325,37 @@ export function ProjectPage() {
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-hidden lg:grid lg:grid-cols-[minmax(260px,22%)_minmax(180px,18%)_1fr]">
+      <div
+        className="min-h-0 flex-1 overflow-hidden lg:grid"
+        style={{
+          gridTemplateColumns: filesCollapsed
+            ? "minmax(300px, 26%) 42px minmax(0, 1fr)"
+            : "minmax(300px, 26%) minmax(220px, 19%) minmax(0, 1fr)",
+        }}
+      >
         <div className={`h-full min-h-0 ${mobileTab === "chat" ? "flex" : "hidden"} lg:flex`}>
-          <aside className="flex h-full min-h-0 w-full flex-col border-r border-border bg-[var(--color-panel)]">
+          <aside className="flex h-full min-h-0 w-full flex-col border-r border-border bg-[rgba(16,19,26,0.88)] shadow-2xl shadow-black/30 backdrop-blur">
+            <div className="border-b border-border p-3">
+              <div className="mb-3 flex items-center justify-between">
+                <div>
+                  <div className="text-sm font-semibold">AI project partner</div>
+                  <div className="text-[11px] text-muted-foreground">Strategist · UX designer · full-stack builder</div>
+                </div>
+                <div className="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-1 text-[10px] text-sky-300">OpenAI-ready</div>
+              </div>
+              <div className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-background/70 p-1 text-xs">
+                {(["chat", "build"] as const).map((item) => (
+                  <button key={item} onClick={() => setMode(item)} className={`rounded-lg px-3 py-2 font-medium capitalize transition ${mode === item ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20" : "text-muted-foreground hover:text-foreground"}`}>
+                    {item} mode
+                  </button>
+                ))}
+              </div>
+            </div>
             <ChatPane
               messages={project.messages}
               tasks={project.tasks}
               busy={busy}
+              mode={mode}
               onRestore={(taskId) => restoreTask(project.id, taskId)}
             />
             <div className="border-t border-border p-3">
@@ -334,9 +364,9 @@ export function ProjectPage() {
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); }
+                    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); setMode("build"); send(input); }
                   }}
-                  placeholder={busy ? "Working…" : "Ask for a change…"}
+                  placeholder={busy ? "Building the project…" : mode === "chat" ? "Discuss pages, features, audience, design style…" : "Describe what to build or improve…"}
                   disabled={busy}
                   className="w-full resize-none bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground/60"
                   rows={2}
@@ -344,7 +374,7 @@ export function ProjectPage() {
                 <div className="flex items-center justify-between px-2 pb-1.5">
                   <span className="text-[10px] text-muted-foreground">↵ send · ⇧↵ newline</span>
                   <button
-                    onClick={() => send(input)}
+                    onClick={() => { setMode("build"); send(input); }}
                     disabled={busy || !input.trim()}
                     className="inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-xs font-medium text-primary-foreground disabled:opacity-40"
                   >
@@ -357,12 +387,13 @@ export function ProjectPage() {
         </div>
 
         <div className={`h-full min-h-0 ${mobileTab === "files" ? "flex" : "hidden"} lg:flex`}>
-          <section className="flex h-full min-h-0 w-full flex-col bg-[var(--color-panel)] border-r border-border">
+          <section className="flex h-full min-h-0 w-full flex-col bg-[rgba(16,19,26,0.82)] border-r border-border backdrop-blur">
             <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-[10px] uppercase tracking-wide text-muted-foreground">
-              <span className="font-medium">Explorer</span>
-              <span className="ml-auto rounded bg-accent px-1.5 py-0.5 text-foreground">{fileList.length}</span>
+              <button onClick={() => setFilesCollapsed((v) => !v)} className="rounded border border-border px-1.5 py-1 hover:text-foreground">{filesCollapsed ? "→" : "←"}</button>
+              {!filesCollapsed && <span className="font-medium">Explorer</span>}
+              {!filesCollapsed && <span className="ml-auto rounded bg-accent px-1.5 py-0.5 text-foreground">{fileList.length}</span>}
             </div>
-            <div className="flex-1 overflow-y-auto py-1">
+            {!filesCollapsed && <div className="flex-1 overflow-y-auto py-1">
               {fileList.length === 0 ? (
                 <div className="space-y-2 px-3 py-4 text-[11px] text-muted-foreground">
                   <p>No files yet.</p>
@@ -378,15 +409,15 @@ export function ProjectPage() {
                   )}
                 </div>
               ) : (
-                <FileTree files={fileList} activePath={activeFile} onSelect={setActiveFile} />
+                <FileTree files={fileList} activePath={activeFile} onSelect={setActiveFile} tasks={project.tasks} />
               )}
-            </div>
+            </div>}
           </section>
         </div>
 
         <div className={`h-full min-h-0 ${mobileTab === "workspace" ? "flex" : "hidden"} lg:flex`}>
           <section className="flex h-full min-h-0 w-full flex-col">
-            <div className="flex items-center gap-1 border-b border-border bg-[var(--color-panel)] px-3 py-2">
+            <div className="flex items-center gap-2 border-b border-border bg-[rgba(16,19,26,0.86)] px-3 py-2 backdrop-blur">
               <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-xs">
                 <button
                   onClick={() => setView("code")}
@@ -444,6 +475,9 @@ export function ProjectPage() {
                   </button>
                 )}
                 {!showUrlInput && view === "preview" && (
+                  <div className="hidden items-center rounded border border-border bg-background p-0.5 sm:flex">{(["desktop", "tablet", "mobile"] as const).map((s) => <button key={s} onClick={() => setPreviewSize(s)} className={`rounded px-2 py-1 text-[10px] capitalize ${previewSize === s ? "bg-accent text-foreground" : "text-muted-foreground"}`}>{s}</button>)}</div>
+                )}
+                {!showUrlInput && view === "preview" && (
                   <button
                     onClick={() => { setUrlInput(project.siteUrl ?? ""); setShowUrlInput(true); }}
                     className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
@@ -495,7 +529,7 @@ export function ProjectPage() {
                       detecting={detectingSite}
                     />
                   ) : (
-                    <PreviewFrame doc={previewDoc} projectId={project.id} />
+                    <PreviewFrame doc={previewDoc} projectId={project.id} size={previewSize} />
                   )
                 ) : view === "changes" ? (
                   <ChangesPanel tasks={project.tasks} />
@@ -765,7 +799,7 @@ function SitePreview({ project }: { project: Project }) {
 }
 
 
-function PreviewFrame({ doc, projectId }: { doc: string; projectId: string }) {
+function PreviewFrame({ doc, projectId, size }: { doc: string; projectId: string; size: "desktop" | "tablet" | "mobile" }) {
   const ref = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.srcdoc = doc;
@@ -808,14 +842,24 @@ function PreviewFrame({ doc, projectId }: { doc: string; projectId: string }) {
     }
   }
 
+  const widthClass = size === "desktop" ? "w-full" : size === "tablet" ? "w-[820px] max-w-full" : "w-[390px] max-w-full";
+
   return (
+    <div className="flex h-full w-full justify-center overflow-auto bg-[#080a0f] p-4">
+    <div className={`flex min-h-full ${widthClass} flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl shadow-black/50`}>
+      <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-100 px-3 py-2 text-slate-500">
+        <span className="h-2.5 w-2.5 rounded-full bg-red-400" /><span className="h-2.5 w-2.5 rounded-full bg-amber-400" /><span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+        <div className="ml-2 flex-1 rounded-full bg-white px-3 py-1 text-[11px] text-slate-500">https://preview.swaybuilder.local</div>
+      </div>
     <iframe
       ref={ref}
       onLoad={capture}
       title="Preview"
       sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"
-      className="h-full w-full border-0 bg-white"
+      className="min-h-[720px] flex-1 border-0 bg-white"
     />
+    </div>
+    </div>
   );
 }
 
@@ -823,11 +867,13 @@ function ChatPane({
   messages,
   tasks,
   busy,
+  mode,
   onRestore,
 }: {
   messages: any[];
   tasks: Task[];
   busy: boolean;
+  mode: "chat" | "build";
   onRestore: (id: string) => void;
 }) {
   const endRef = useRef<HTMLDivElement>(null);
@@ -841,11 +887,65 @@ function ChatPane({
     return m;
   }, [tasks]);
 
+  const latestTask = tasks.at(-1);
+  const latestOps = latestTask?.fileOps ?? [];
+  const buildSteps = [
+    "Understanding project requirements",
+    "Planning app structure",
+    "Creating files",
+    "Writing HTML/CSS/JS",
+    "Building pages",
+    "Applying responsive design",
+    "Running checks",
+    "Finalizing preview",
+  ];
+
   return (
     <div className="flex-1 overflow-y-auto px-3 py-4">
+      {mode === "build" && (busy || latestTask) && (
+        <div className="mb-4 rounded-2xl border border-primary/25 bg-primary/5 p-3 shadow-xl shadow-primary/5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <div className="text-sm font-semibold text-foreground">Live build progress</div>
+              <div className="text-[11px] text-muted-foreground">Watching SwayBuilder plan, write, and verify files.</div>
+            </div>
+            <span className={`rounded-full border px-2 py-1 text-[10px] ${latestTask?.status === "failed" ? "border-destructive/40 text-destructive" : latestTask?.status === "done" ? "border-emerald-500/40 text-emerald-400" : "border-primary/40 text-primary"}`}>
+              {busy ? "Building" : latestTask?.status ?? "Ready"}
+            </span>
+          </div>
+          <div className="space-y-2">
+            {buildSteps.map((step, index) => {
+              const activeIndex = busy ? Math.min(5, Math.max(1, latestOps.length + 1)) : buildSteps.length;
+              const done = !busy || index < activeIndex;
+              const active = busy && index === activeIndex;
+              return (
+                <div key={step} className="flex items-center gap-2 text-xs">
+                  <span className={`grid h-5 w-5 place-items-center rounded-full border ${done ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400" : active ? "border-primary/40 bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}>
+                    {active ? <Spinner className="h-3 w-3" /> : done ? "✓" : ""}
+                  </span>
+                  <span className={active ? "text-foreground" : "text-muted-foreground"}>{step}</span>
+                </div>
+              );
+            })}
+          </div>
+          {latestOps.length > 0 && (
+            <div className="mt-3 rounded-xl border border-border bg-background/70 p-2">
+              <div className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">File activity</div>
+              {latestOps.slice(0, 6).map((op, i) => (
+                <div key={`${op.path}-${i}`} className="flex items-center gap-2 py-1 text-[11px]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
+                  <span className="truncate font-mono text-muted-foreground">{op.type === "write" ? "Updating" : "Removing"} {op.path}</span>
+                  <span className="ml-auto rounded bg-accent px-1.5 py-0.5 text-[9px] text-foreground">Complete</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {messages.length === 0 && (
-        <div className="px-2 py-8 text-center text-xs text-muted-foreground">
-          {busy ? "Cooking up your first version…" : "Send a message to start building."}
+        <div className="rounded-2xl border border-border bg-background/55 px-4 py-5 text-sm text-muted-foreground">
+          <div className="mb-2 font-medium text-foreground">Start by describing an app idea.</div>
+          I’ll ask smart product questions in chat mode, then switch into build mode when you’re ready to generate the full workspace.
         </div>
       )}
       <div className="space-y-3">
