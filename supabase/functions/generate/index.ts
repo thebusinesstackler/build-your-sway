@@ -112,7 +112,7 @@ const TOOL = {
 const MAX_FILES_CONTEXT_CHARS = 700_000;
 const MAX_FILE_CHARS = 20_000;
 const OPENAI_TIMEOUT_MS = 180_000;
-const DEFAULT_MODEL = "claude-3-5-sonnet";
+const DEFAULT_MODEL = "anthropic/claude-3-5-sonnet";
 const WAVESPEED_BASE_URL = "https://llm.wavespeed.ai/v1";
 
 function resolveModel(requested: string | null): string {
