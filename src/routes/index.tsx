@@ -6,6 +6,22 @@ import { useProjects } from "@/lib/useProject";
 import { parseGithubUrl, importGithubRepo, projectFromRepo } from "@/lib/github";
 import { getSitePreview } from "@/lib/github.functions";
 import { generateThumbnail } from "@/lib/thumbnail";
+import type { BuildBrief } from "@/lib/types";
+
+const SITE_TYPES = [
+  "Luxury SaaS",
+  "Bold creator brand",
+  "Local business",
+  "E-commerce product",
+  "Agency portfolio",
+  "App launch page",
+  "Event page",
+  "Personal brand",
+  "Restaurant/hospitality",
+  "Real estate",
+];
+
+const VIBES = ["Premium", "Bold", "Playful", "Minimal", "Futuristic", "Warm"];
 
 export const Route = createFileRoute("/")({
   component: Home,
@@ -19,13 +35,41 @@ function Home() {
   const [ghError, setGhError] = useState<string | null>(null);
   const [ghBusy, setGhBusy] = useState(false);
   const [ghProgress, setGhProgress] = useState<{ loaded: number; total: number } | null>(null);
+  const [businessName, setBusinessName] = useState("");
+  const [audience, setAudience] = useState("");
+  const [goal, setGoal] = useState("Book calls or collect leads");
+  const [vibe, setVibe] = useState(VIBES[0]);
+  const [siteType, setSiteType] = useState(SITE_TYPES[0]);
+
+  function buildPrompt(text: string, brief: BuildBrief) {
+    return [
+      text,
+      "",
+      "Create a scroll-stopping, conversion-focused website using this creative brief:",
+      brief.businessName ? `- Business/name: ${brief.businessName}` : null,
+      brief.siteType ? `- Website type: ${brief.siteType}` : null,
+      brief.audience ? `- Target audience: ${brief.audience}` : null,
+      brief.goal ? `- Primary goal: ${brief.goal}` : null,
+      brief.vibe ? `- Visual vibe: ${brief.vibe}` : null,
+      "- Prioritize a polished first impression, strong hero copy, persuasive sections, responsive design, and clear calls to action.",
+    ].filter(Boolean).join("\n");
+  }
 
   function start() {
     const text = prompt.trim();
     if (!text) return;
-    const name = text.length > 40 ? text.slice(0, 40) + "…" : text;
-    const p = createProject(name, text);
-    navigate({ to: "/project/$id", params: { id: p.id }, search: { q: text } });
+    const brief: BuildBrief = {
+      businessName: businessName.trim() || undefined,
+      audience: audience.trim() || undefined,
+      goal: goal.trim() || undefined,
+      vibe,
+      siteType,
+    };
+    const enhancedPrompt = buildPrompt(text, brief);
+    const nameSource = businessName.trim() || text;
+    const name = nameSource.length > 40 ? nameSource.slice(0, 40) + "…" : nameSource;
+    const p = createProject(name, enhancedPrompt, brief);
+    navigate({ to: "/project/$id", params: { id: p.id }, search: { q: enhancedPrompt } });
   }
 
   async function importRepo() {
@@ -88,11 +132,11 @@ function Home() {
           Codex-powered no-code builder
         </div>
         <h1 className="mt-6 text-5xl font-semibold tracking-tight">
-          Describe an app.<br />
-          <span className="text-muted-foreground">Watch it build itself.</span>
+          Describe a site.<br />
+          <span className="text-muted-foreground">Get a scroll-stopping first draft.</span>
         </h1>
         <p className="mt-4 text-base text-muted-foreground">
-          Type what you want, get a working web app. Iterate through a Codex-style chat.
+          Type your idea, choose a vibe, and get a polished website you can refine through chat.
         </p>
 
         <div className="mt-10 rounded-xl border border-border bg-[var(--color-panel)] p-3 shadow-2xl shadow-black/40 focus-within:border-primary/60 transition">
@@ -102,7 +146,7 @@ function Home() {
             onKeyDown={(e) => {
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) start();
             }}
-            placeholder="A pomodoro timer with neon UI and a soothing chime…"
+            placeholder="A landing page for a boutique fitness coach who wants more consultation bookings…"
             className="w-full resize-none bg-transparent px-3 py-2 text-left text-sm outline-none placeholder:text-muted-foreground/60"
             rows={3}
           />
@@ -118,13 +162,72 @@ function Home() {
           </div>
         </div>
 
+        <div className="mt-4 grid gap-3 rounded-xl border border-border bg-[var(--color-panel)] p-4 text-left shadow-xl shadow-black/20 md:grid-cols-2">
+          <label className="space-y-1 text-xs text-muted-foreground">
+            Business or project name
+            <input
+              value={businessName}
+              onChange={(e) => setBusinessName(e.target.value)}
+              placeholder="e.g. Apex Fitness Studio"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary/60"
+            />
+          </label>
+          <label className="space-y-1 text-xs text-muted-foreground">
+            Target audience
+            <input
+              value={audience}
+              onChange={(e) => setAudience(e.target.value)}
+              placeholder="e.g. busy professionals"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary/60"
+            />
+          </label>
+          <label className="space-y-1 text-xs text-muted-foreground">
+            Primary goal
+            <input
+              value={goal}
+              onChange={(e) => setGoal(e.target.value)}
+              placeholder="Book calls, sell products, collect emails…"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary/60"
+            />
+          </label>
+          <label className="space-y-1 text-xs text-muted-foreground">
+            Website type
+            <select
+              value={siteType}
+              onChange={(e) => setSiteType(e.target.value)}
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary/60"
+            >
+              {SITE_TYPES.map((type) => <option key={type}>{type}</option>)}
+            </select>
+          </label>
+          <div className="md:col-span-2">
+            <div className="mb-2 text-xs text-muted-foreground">Visual vibe</div>
+            <div className="flex flex-wrap gap-2">
+              {VIBES.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setVibe(item)}
+                  className={`rounded-full border px-3 py-1 text-xs transition ${
+                    vibe === item
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
         {/* Examples */}
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           {[
-            "Markdown editor with live preview",
-            "Tic-tac-toe with neon style",
-            "Personal finance dashboard mockup",
-            "Landing page for an AI startup",
+            "Landing page for an AI startup with waitlist signup",
+            "Premium website for a local med spa",
+            "Bold creator portfolio that sells a course",
+            "Product page for an eco-friendly water bottle",
           ].map((s) => (
             <button
               key={s}

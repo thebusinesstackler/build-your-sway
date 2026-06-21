@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import type { ChatMessage, FileMap, FileOp } from "./types";
+import type { BrandKit, BuildBrief, ChatMessage, FileMap, FileOp } from "./types";
 
 export interface GenerateResponse {
   reply: string;
@@ -10,18 +10,23 @@ export interface GenerateResponse {
     model: string;
     fileOps: number;
   };
+  brandKit?: BrandKit;
 }
 
 export async function generate(opts: {
   messages: ChatMessage[];
   files: FileMap;
   userMessage: string;
+  buildBrief?: BuildBrief;
+  brandKit?: BrandKit;
 }): Promise<GenerateResponse> {
   const { data, error } = await supabase.functions.invoke("generate", {
     body: {
       messages: opts.messages.map((m) => ({ role: m.role, content: m.content })),
       files: opts.files,
       userMessage: opts.userMessage,
+      buildBrief: opts.buildBrief,
+      brandKit: opts.brandKit,
     },
   });
   if (error) {
