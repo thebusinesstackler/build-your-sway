@@ -187,7 +187,7 @@ serve(async (req) => {
     const timeout = setTimeout(() => controller.abort(), OPENAI_TIMEOUT_MS);
     let resp: Response;
     try {
-      resp = await fetch(`${BASE_URL}/responses`, {
+      resp = await fetch(`${BASE_URL}/chat/completions`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${OPENAI_API_KEY}`,
@@ -196,9 +196,9 @@ serve(async (req) => {
         signal: controller.signal,
         body: JSON.stringify({
           model: OPENAI_MODEL,
-          input: chatMessages,
+          messages: chatMessages,
           tools: [TOOL],
-          tool_choice: { type: "function", name: "apply_changes" },
+          tool_choice: { type: "function", function: { name: "apply_changes" } },
         }),
       });
     } catch (e) {
