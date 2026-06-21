@@ -94,6 +94,7 @@ export function ProjectPage() {
   const project = useProject(id);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
   const [view, setView] = useState<"preview" | "code" | "changes" | "logs">("preview");
   const [mode, setMode] = useState<"chat" | "build">("chat");
   const [filesCollapsed, setFilesCollapsed] = useState(false);
