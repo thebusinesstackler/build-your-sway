@@ -11,6 +11,7 @@ import {
   Github,
   Check,
   Download,
+  Map,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
@@ -19,6 +20,7 @@ import {
   completeTask,
   failTask,
   restoreTask,
+  saveFile,
   saveProject,
   setSitePreview,
   setThumbnail,
@@ -45,7 +47,7 @@ function ProjectPage() {
   const project = useProject(id);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<"preview" | "code">("code");
+  const [view, setView] = useState<"preview" | "code" | "map" | "changes" | "logs">("preview");
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [autoSent, setAutoSent] = useState(false);
   const [reimporting, setReimporting] = useState(false);
@@ -327,6 +329,24 @@ function ProjectPage() {
                 >
                   <Eye className="h-3 w-3" /> Preview
                 </button>
+                <button
+                  onClick={() => setView("map")}
+                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 ${view === "map" ? "bg-accent text-foreground" : "text-muted-foreground"}`}
+                >
+                  <Map className="h-3 w-3" /> Page map
+                </button>
+                <button
+                  onClick={() => setView("changes")}
+                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 ${view === "changes" ? "bg-accent text-foreground" : "text-muted-foreground"}`}
+                >
+                  Changes
+                </button>
+                <button
+                  onClick={() => setView("logs")}
+                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 ${view === "logs" ? "bg-accent text-foreground" : "text-muted-foreground"}`}
+                >
+                  Logs
+                </button>
               </div>
               {view === "code" && activeFile && (
                 <span className="ml-2 truncate font-mono text-[11px] text-muted-foreground">{activeFile}</span>
@@ -374,7 +394,7 @@ function ProjectPage() {
               </div>
             </div>
 
-            {view === "preview" && pageList.length > 0 && (
+            {(view === "preview" || view === "map") && pageList.length > 0 && (
               <div className="flex items-center gap-1 overflow-x-auto border-b border-border bg-background/40 px-2 py-1">
                 <span className="px-1 text-[10px] uppercase tracking-wide text-muted-foreground">Pages</span>
                 {pageList.map((p) => {
@@ -382,7 +402,12 @@ function ProjectPage() {
                   return (
                     <button
                       key={p}
-                      onClick={() => { setActivePage(p); setActiveFile(p); }}
+                      onClick={() => {
+                        setActivePage(p);
+                        setActiveFile(p);
+                        if (view === "map") return;
+                        setView("preview");
+                      }}
                       title={p}
                       className={`shrink-0 rounded px-2 py-1 text-[11px] font-mono transition-colors ${
                         activePage === p ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
@@ -409,16 +434,318 @@ function ProjectPage() {
                 ) : (
                   <PreviewFrame doc={previewDoc} projectId={project.id} />
                 )
+              ) : view === "map" ? (
+                <PageMap
+                  files={files}
+                  pages={pageList}
+                  activePage={activePage}
+                  onSelectPage={(path) => {
+                    setActivePage(path);
+                    setActiveFile(path);
+                  }}
+                />
+              ) : view === "changes" ? (
+                <ChangesPanel tasks={project.tasks} />
+              ) : view === "logs" ? (
+                <LogsPanel tasks={project.tasks} />
               ) : (
                 <CodeEditor
                   path={activeFile}
                   value={activeFile ? (files[activeFile] ?? "") : "// Select a file from the explorer"}
+                  onChange={
+                    activeFile
+                      ? (content) => saveFile(project.id, activeFile, content)
+                      : undefined
+                  }
                 />
               )}
             </div>
           </section>
         </Panel>
       </PanelGroup>
+    </div>
+  );
+}
+
+interface PageMapNode {
+  path: string;
+  title: string;
+  x: number;
+  y: number;
+  links: string[];
+}
+
+function PageMap({
+  files,
+  pages,
+  activePage,
+  onSelectPage,
+}: {
+  files: Record<string, string>;
+  pages: string[];
+  activePage: string | null;
+  onSelectPage: (path: string) => void;
+}) {
+  const { nodes, edges, width, height } = useMemo(() => buildPageMap(files, pages), [files, pages]);
+
+  if (pages.length === 0) {
+    return (
+      <div className="flex h-full items-center justify-center p-6 text-center text-sm text-muted-foreground">
+        No HTML pages yet. Ask SwayBuilder to create multiple pages, then open Page map to see how they connect.
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-full overflow-auto bg-[#08090d]">
+      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-[var(--color-panel)]/95 px-4 py-2 text-xs backdrop-blur">
+        <div>
+          <div className="font-medium text-foreground">Visual page map</div>
+          <div className="text-[11px] text-muted-foreground">
+            {nodes.length} page{nodes.length === 1 ? "" : "s"} · {edges.length} detected link{edges.length === 1 ? "" : "s"}
+          </div>
+        </div>
+        <div className="text-[11px] text-muted-foreground">
+          Click a card to preview or edit that page.
+        </div>
+      </div>
+      <div
+        className="relative min-h-full"
+        style={{
+          width,
+          height,
+          backgroundImage: "radial-gradient(circle, rgba(148,163,184,.34) 1px, transparent 1px)",
+          backgroundSize: "28px 28px",
+        }}
+      >
+        <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible">
+          <defs>
+            <linearGradient id="page-map-line" x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0%" stopColor="#60a5fa" stopOpacity="0.25" />
+              <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.65" />
+            </linearGradient>
+          </defs>
+          {edges.map((edge) => {
+            const midX = (edge.from.x + edge.to.x) / 2;
+            const path = `M ${edge.from.x + 220} ${edge.from.y + 48} C ${midX} ${edge.from.y + 48}, ${midX} ${edge.to.y + 48}, ${edge.to.x} ${edge.to.y + 48}`;
+            return (
+              <path
+                key={`${edge.from.path}->${edge.to.path}`}
+                d={path}
+                fill="none"
+                stroke="url(#page-map-line)"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            );
+          })}
+        </svg>
+
+        {nodes.map((node) => (
+          <button
+            key={node.path}
+            onClick={() => onSelectPage(node.path)}
+            className={`absolute w-[220px] rounded-xl border p-3 text-left shadow-2xl transition hover:-translate-y-0.5 hover:border-primary/70 ${
+              activePage === node.path
+                ? "border-primary/70 bg-primary/10 shadow-primary/20"
+                : "border-border bg-[var(--color-panel)]/95 shadow-black/40"
+            }`}
+            style={{ left: node.x, top: node.y }}
+          >
+            <div className="mb-2 flex items-center gap-2">
+              <span className="grid h-5 w-5 place-items-center rounded bg-cyan-500/15 text-[10px] text-cyan-300">
+                HTML
+              </span>
+              <span className="truncate text-sm font-semibold text-foreground">{node.title}</span>
+            </div>
+            <div className="truncate font-mono text-[11px] text-muted-foreground">{node.path}</div>
+            <div className="mt-3 flex flex-wrap gap-1">
+              {node.links.length === 0 ? (
+                <span className="rounded bg-background px-1.5 py-0.5 text-[10px] text-muted-foreground">No local links</span>
+              ) : (
+                node.links.slice(0, 3).map((link) => (
+                  <span key={link} className="max-w-full truncate rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-300">
+                    → {link.replace(/^.*\//, "")}
+                  </span>
+                ))
+              )}
+              {node.links.length > 3 && (
+                <span className="rounded bg-background px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                  +{node.links.length - 3}
+                </span>
+              )}
+            </div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function buildPageMap(files: Record<string, string>, pages: string[]) {
+  const pageSet = new Set(pages);
+  const nodes: PageMapNode[] = pages.map((path, index) => {
+    const depth = Math.min(path.split("/").length - 1, 4);
+    const row = index % 6;
+    const col = Math.floor(index / 6) + depth;
+    const content = files[path] ?? "";
+    const title =
+      content.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1]?.trim() ||
+      path.replace(/^.*\//, "").replace(/\.html$/, "") ||
+      "index";
+    const links = extractPageLinks(content, path, pageSet);
+    return {
+      path,
+      title,
+      x: 80 + col * 300,
+      y: 80 + row * 150 + (col % 2) * 42,
+      links,
+    };
+  });
+  const byPath = new Map(nodes.map((node) => [node.path, node]));
+  const edges = nodes.flatMap((from) =>
+    from.links
+      .map((link) => {
+        const to = byPath.get(link);
+        return to ? { from, to } : null;
+      })
+      .filter(Boolean) as Array<{ from: PageMapNode; to: PageMapNode }>,
+  );
+  const width = Math.max(900, ...nodes.map((node) => node.x + 320));
+  const height = Math.max(650, ...nodes.map((node) => node.y + 220));
+  return { nodes, edges, width, height };
+}
+
+function extractPageLinks(content: string, fromPath: string, pageSet: Set<string>) {
+  const links = new Set<string>();
+  const linkRe = /<a\b[^>]*\shref=["']([^"']+)["'][^>]*>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = linkRe.exec(content))) {
+    const normalized = normalizePageHref(match[1], fromPath, pageSet);
+    if (normalized) links.add(normalized);
+  }
+  return Array.from(links);
+}
+
+function normalizePageHref(href: string, fromPath: string, pageSet: Set<string>) {
+  if (!href || /^(https?:|mailto:|tel:|#|javascript:)/i.test(href)) return null;
+  const withoutHash = href.split("#")[0].split("?")[0].replace(/^\//, "");
+  if (!withoutHash) return null;
+  const fromDir = fromPath.includes("/") ? fromPath.split("/").slice(0, -1).join("/") : "";
+  const candidates = [
+    withoutHash,
+    withoutHash.endsWith("/") ? `${withoutHash}index.html` : `${withoutHash}/index.html`,
+    withoutHash.endsWith(".html") ? withoutHash : `${withoutHash}.html`,
+    fromDir ? `${fromDir}/${withoutHash}` : withoutHash,
+    fromDir && !withoutHash.endsWith(".html") ? `${fromDir}/${withoutHash}.html` : "",
+  ].filter(Boolean);
+  return candidates.find((candidate) => pageSet.has(candidate)) ?? null;
+}
+
+function ChangesPanel({ tasks }: { tasks: Task[] }) {
+  const applied = [...tasks].reverse().filter((task) => task.fileOps?.length);
+  if (applied.length === 0) {
+    return (
+      <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">
+        No AI file changes yet. Ask SwayBuilder for a change, then review the touched files here.
+      </div>
+    );
+  }
+  return (
+    <div className="h-full overflow-auto p-4">
+      <div className="mb-3 text-xs uppercase tracking-wide text-muted-foreground">Recent changes</div>
+      <div className="space-y-3">
+        {applied.map((task) => (
+          <div key={task.id} className="rounded-lg border border-border bg-[var(--color-panel)] p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="truncate text-sm font-medium">{task.summary ?? task.prompt}</div>
+                <div className="mt-0.5 text-[11px] text-muted-foreground">
+                  {new Date(task.createdAt).toLocaleString()} · {task.fileOps?.length ?? 0} file operation(s)
+                </div>
+              </div>
+              <span className="rounded border border-emerald-500/30 px-2 py-0.5 text-[10px] text-emerald-400">
+                {task.status}
+              </span>
+            </div>
+            <div className="divide-y divide-border overflow-hidden rounded border border-border bg-background">
+              {task.fileOps?.map((op, i) => (
+                <div key={`${task.id}-${i}`} className="flex items-center gap-3 px-3 py-2 text-xs">
+                  <span
+                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                      op.type === "write"
+                        ? "bg-emerald-500/10 text-emerald-400"
+                        : "bg-destructive/10 text-destructive"
+                    }`}
+                  >
+                    {op.type}
+                  </span>
+                  <span className="truncate font-mono text-muted-foreground">{op.path}</span>
+                  {op.type === "write" && (
+                    <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
+                      {op.content.length.toLocaleString()} chars
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LogsPanel({ tasks }: { tasks: Task[] }) {
+  const items = [...tasks].reverse();
+  if (items.length === 0) {
+    return (
+      <div className="flex h-full items-center justify-center p-6">
+        <div className="max-w-lg rounded-lg border border-border bg-[var(--color-panel)] p-5 text-sm">
+          <div className="mb-2 font-semibold text-foreground">Codex status</div>
+          <p className="text-muted-foreground">
+            No build activity yet. Send a prompt and this panel will show whether Codex returned file changes,
+            how many files changed, and any generation errors.
+          </p>
+          <div className="mt-4 rounded border border-border bg-background p-3 font-mono text-[11px] text-muted-foreground">
+            Required server env: OPENAI_API_KEY<br />
+            Optional: OPENAI_MODEL, OPENAI_BASE_URL
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="h-full overflow-auto bg-[#070708] p-4 font-mono text-xs">
+      <div className="mb-3 text-muted-foreground">agent activity</div>
+      <div className="space-y-2">
+        {items.map((task) => (
+          <div key={task.id} className="rounded border border-border bg-background/50 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded px-1.5 py-0.5 text-[10px] ${
+                  task.status === "done"
+                    ? "bg-emerald-500/10 text-emerald-400"
+                    : task.status === "failed"
+                      ? "bg-destructive/10 text-destructive"
+                      : "bg-primary/10 text-primary"
+                }`}
+              >
+                {task.status}
+              </span>
+              <span className="text-muted-foreground">{new Date(task.createdAt).toLocaleTimeString()}</span>
+              <span className="truncate text-foreground">{task.prompt}</span>
+            </div>
+            {task.summary && <div className="mt-2 text-muted-foreground">summary: {task.summary}</div>}
+            {task.error && <div className="mt-2 text-destructive">error: {task.error}</div>}
+            <div className="mt-2 text-muted-foreground">
+              files: before {Object.keys(task.filesBefore).length}
+              {task.filesAfter ? ` → after ${Object.keys(task.filesAfter).length}` : ""}
+              {task.fileOps ? ` · ops ${task.fileOps.length}` : ""}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -682,23 +1009,25 @@ function PushToGithub({ project }: { project: Project }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<"idle" | "pushing" | "done" | "error">("idle");
   const [error, setError] = useState<string>("");
-  const [result, setResult] = useState<{ url: string; filesPushed: number } | null>(null);
+  const [result, setResult] = useState<{ url: string; filesPushed: number; pullRequestUrl?: string | null } | null>(null);
 
   // Try to parse the source repo from the import description
   const match = project.description?.match(/github\.com\/([\w.-]+)\/([\w.-]+)/i);
   const [owner, setOwner] = useState(match?.[1] ?? "");
   const [repo, setRepo] = useState(match?.[2] ?? "");
-  const [branch, setBranch] = useState("main");
+  const [baseBranch, setBaseBranch] = useState("main");
+  const [branch, setBranch] = useState(() => `swaybuilder/${project.id}`);
   const [message, setMessage] = useState(`Update from SwayBuilder`);
+  const [openPullRequest, setOpenPullRequest] = useState(true);
 
   async function push() {
     setStatus("pushing");
     setError("");
     try {
       const r = await pushRepoServer({
-        data: { owner, repo, branch, message, files: project.files },
+        data: { owner, repo, baseBranch, branch, message, files: project.files, openPullRequest },
       });
-      setResult({ url: r.url, filesPushed: r.filesPushed });
+      setResult({ url: r.url, filesPushed: r.filesPushed, pullRequestUrl: r.pullRequestUrl });
       setStatus("done");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -732,18 +1061,35 @@ function PushToGithub({ project }: { project: Project }) {
                 className="rounded border border-border bg-background px-2 py-1"
               />
             </div>
-            <input
-              value={branch}
-              onChange={(e) => setBranch(e.target.value)}
-              placeholder="branch"
-              className="w-full rounded border border-border bg-background px-2 py-1"
-            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={baseBranch}
+                onChange={(e) => setBaseBranch(e.target.value)}
+                placeholder="base branch"
+                className="rounded border border-border bg-background px-2 py-1"
+              />
+              <input
+                value={branch}
+                onChange={(e) => setBranch(e.target.value)}
+                placeholder="working branch"
+                className="rounded border border-border bg-background px-2 py-1"
+              />
+            </div>
             <input
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="commit message"
               className="w-full rounded border border-border bg-background px-2 py-1"
             />
+            <label className="flex items-start gap-2 rounded border border-border bg-background p-2 text-[11px] text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={openPullRequest}
+                onChange={(e) => setOpenPullRequest(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>Create a working branch and open a pull request instead of pushing directly to the base branch.</span>
+            </label>
             <button
               onClick={push}
               disabled={status === "pushing" || !owner || !repo}
@@ -754,16 +1100,23 @@ function PushToGithub({ project }: { project: Project }) {
               ) : status === "done" ? (
                 <><Check className="h-3 w-3" /> Pushed</>
               ) : (
-                <>Commit & push</>
+                <>Commit & PR</>
               )}
             </button>
             {status === "error" && (
               <div className="text-destructive">{error}</div>
             )}
             {status === "done" && result && (
-              <a href={result.url} target="_blank" rel="noreferrer" className="block truncate text-primary hover:underline">
-                View commit ({result.filesPushed} files) →
-              </a>
+              <div className="space-y-1">
+                {result.pullRequestUrl && (
+                  <a href={result.pullRequestUrl} target="_blank" rel="noreferrer" className="block truncate text-primary hover:underline">
+                    View pull request →
+                  </a>
+                )}
+                <a href={result.url} target="_blank" rel="noreferrer" className="block truncate text-primary hover:underline">
+                  View commit ({result.filesPushed} files) →
+                </a>
+              </div>
             )}
             <div className="text-muted-foreground">
               Requires write access on the token to <code>{owner}/{repo}</code>.
@@ -774,4 +1127,3 @@ function PushToGithub({ project }: { project: Project }) {
     </div>
   );
 }
-

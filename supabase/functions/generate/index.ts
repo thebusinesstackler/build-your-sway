@@ -8,13 +8,14 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-const SYSTEM_PROMPT = `You are SwayBuilder, an AI that generates and edits small single-page web apps using vanilla HTML, CSS, and JavaScript.
+const SYSTEM_PROMPT = `You are SwayBuilder, a Codex-style AI web-app builder that generates and edits production-minded website projects.
 
 Your output rules:
 - Always work with a virtual project file system. Files are plain text keyed by path (e.g. "index.html", "style.css", "script.js", "components/foo.js").
-- The project MUST always contain an "index.html" with a <head> and <body>. Reference no external local files via <link> or <script src> — all CSS/JS files in the project are inlined into the preview automatically.
-- You may use CDN imports (https URLs) for libraries when truly needed, but prefer plain JS.
-- Keep designs clean, modern, responsive, and visually polished. Use semantic HTML. No frameworks unless requested.
+- For brand-new projects, default to a self-contained "index.html", "style.css", and "script.js" experience unless the user asks for a framework.
+- The live in-browser preview can run static HTML/CSS/JS directly. If you create a framework app, include the normal source files and package metadata, but also keep the user informed that a sandbox build/deploy step is required for a true runtime preview.
+- Keep designs clean, modern, responsive, and visually polished. Use semantic HTML and accessible UI.
+- Think like an implementation agent: preserve existing structure, make minimal coherent edits, avoid deleting user work, and explain any follow-up build/deploy steps.
 - For incremental edits, you'll see the current files. ONLY emit file ops for files you actually change or create. Don't rewrite untouched files.
 - After tool calls, your text reply should be a brief, friendly summary of what you did (1-3 sentences, markdown OK).
 
@@ -108,8 +109,10 @@ serve(async (req) => {
 
   try {
     const { messages = [], files = {}, userMessage } = await req.json();
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
+    const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
+    const OPENAI_MODEL = Deno.env.get("OPENAI_MODEL") || "gpt-5.5";
+    const OPENAI_BASE_URL = Deno.env.get("OPENAI_BASE_URL") || "https://api.openai.com/v1";
+    if (!OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not configured");
 
     const filesContext = buildFilesContext(files);
     const chatMessages = [
@@ -122,14 +125,14 @@ serve(async (req) => {
       { role: "user", content: userMessage },
     ];
 
-    const resp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const resp = await fetch(`${OPENAI_BASE_URL.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
+        Authorization: `Bearer ${OPENAI_API_KEY}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "google/gemini-2.5-pro",
+        model: OPENAI_MODEL,
         messages: chatMessages,
         tools: [TOOL],
         tool_choice: { type: "function", function: { name: "apply_changes" } },
@@ -150,8 +153,8 @@ serve(async (req) => {
     }
     if (!resp.ok) {
       const text = await resp.text();
-      console.error("AI gateway error:", resp.status, text);
-      return new Response(JSON.stringify({ error: `AI gateway error: ${resp.status}` }), {
+      console.error("OpenAI generation error:", resp.status, text);
+      return new Response(JSON.stringify({ error: `OpenAI generation error: ${resp.status}` }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -190,13 +193,27 @@ serve(async (req) => {
       })
       .filter(Boolean);
 
+    if (fileOps.length === 0) {
+      return new Response(
+        JSON.stringify({
+          error: "Codex returned no file changes. Try a more specific build request, or check the model/tool configuration.",
+        }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const reply =
       (message.content && String(message.content).trim()) ||
       parsed.summary ||
       "Done.";
 
     return new Response(
-      JSON.stringify({ reply, summary: parsed.summary || "Updated project", fileOps }),
+      JSON.stringify({
+        reply,
+        summary: parsed.summary || `Updated project with ${OPENAI_MODEL}`,
+        fileOps,
+        diagnostics: { provider: "openai", model: OPENAI_MODEL, fileOps: fileOps.length },
+      }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (e) {
