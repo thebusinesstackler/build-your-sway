@@ -36,6 +36,7 @@ import type { Project, Task } from "@/lib/types";
 
 export const Route = createFileRoute("/project/$id")({
   ssr: false,
+  codeSplitGroupings: [["loader", "component"]],
   validateSearch: (s: Record<string, unknown>) => ({ q: typeof s.q === "string" ? s.q : undefined }),
   component: ProjectPage,
 });
