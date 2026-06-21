@@ -94,6 +94,7 @@ export function ProjectPage() {
   const project = useProject(id);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
   const [view, setView] = useState<"preview" | "code" | "changes" | "logs">("preview");
   const [mode, setMode] = useState<"chat" | "build">("chat");
   const [filesCollapsed, setFilesCollapsed] = useState(false);
@@ -213,6 +214,8 @@ export function ProjectPage() {
     addMessage(project.id, { role: "user", content: trimmed });
     const task = startTask(project.id, trimmed);
     setView("preview");
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       const res = await generate({
         messages: project.messages,
@@ -220,6 +223,7 @@ export function ProjectPage() {
         userMessage: trimmed,
         buildBrief: project.buildBrief,
         brandKit: project.brandKit,
+        signal: controller.signal,
       });
       completeTask(project.id, task.id, {
         fileOps: res.fileOps,
@@ -234,10 +238,16 @@ export function ProjectPage() {
       }
       setMode("chat");
     } catch (e: any) {
-      failTask(project.id, task.id, e?.message || "Generation failed");
+      const isAbort = e?.name === "AbortError" || controller.signal.aborted;
+      failTask(project.id, task.id, isAbort ? "Canceled" : e?.message || "Generation failed");
     } finally {
+      abortRef.current = null;
       setBusy(false);
     }
+  }
+
+  function cancelGeneration() {
+    abortRef.current?.abort();
   }
 
   useEffect(() => {
@@ -367,11 +377,20 @@ export function ProjectPage() {
                 <div className="flex items-center justify-between px-2 pb-1.5">
                   <span className="text-[10px] text-muted-foreground">↵ send · ⇧↵ newline</span>
                   <button
-                    onClick={() => { setMode("build"); send(input); }}
-                    disabled={busy || !input.trim()}
-                    className="inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-xs font-medium text-primary-foreground disabled:opacity-40"
+                    onClick={() => {
+                      if (busy) { cancelGeneration(); return; }
+                      setMode("build");
+                      send(input);
+                    }}
+                    disabled={!busy && !input.trim()}
+                    title={busy ? "Stop generation" : "Send"}
+                    className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium disabled:opacity-40 ${busy ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground"}`}
                   >
-                    {busy ? <Spinner className="h-3 w-3" /> : <Send className="h-3 w-3" />}
+                    {busy ? (
+                      <span className="inline-block h-3 w-3 rounded-sm bg-current" aria-hidden="true" />
+                    ) : (
+                      <Send className="h-3 w-3" />
+                    )}
                   </button>
                 </div>
               </div>
