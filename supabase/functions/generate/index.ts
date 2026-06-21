@@ -196,10 +196,16 @@ serve(async (req) => {
       });
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") {
-        return new Response(JSON.stringify({ error: "Generation timed out after 90 seconds. Try a smaller request or ask for one page/section at a time." }), {
-          status: 504,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({
+            error:
+              "Generation timed out after 90 seconds. Try a smaller request or ask for one page/section at a time.",
+          }),
+          {
+            status: 504,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
+        );
       }
       throw e;
     } finally {

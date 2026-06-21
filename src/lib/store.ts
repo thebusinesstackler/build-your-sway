@@ -183,7 +183,7 @@ export function startTask(id: string, prompt: string): Task {
 export function completeTask(
   id: string,
   taskId: string,
-  opts: { fileOps: FileOp[]; summary: string; assistantReply: string; brandKit?: BrandKit }
+  opts: { fileOps: FileOp[]; summary: string; assistantReply: string; brandKit?: BrandKit },
 ) {
   const p = getProject(id)!;
   const task = p.tasks.find((t) => t.id === taskId);
@@ -237,7 +237,8 @@ export function failStaleRunningTasks(id: string, maxAgeMs: number) {
   p.messages.push({
     id: nanoid(8),
     role: "assistant",
-    content: "⚠️ A previous build was interrupted, so I cleared the stuck running state. Please try again with a smaller request.",
+    content:
+      "⚠️ A previous build was interrupted, so I cleared the stuck running state. Please try again with a smaller request.",
     createdAt: now,
   });
   writeProject(p);

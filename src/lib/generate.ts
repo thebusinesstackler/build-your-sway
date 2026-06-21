@@ -35,7 +35,11 @@ export async function generate(opts: {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(() => {
-      reject(new Error("Generation timed out after 2 minutes. Try a smaller request or ask for one page/section at a time."));
+      reject(
+        new Error(
+          "Generation timed out after 2 minutes. Try a smaller request or ask for one page/section at a time.",
+        ),
+      );
     }, GENERATION_TIMEOUT_MS);
   });
 
