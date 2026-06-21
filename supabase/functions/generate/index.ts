@@ -111,15 +111,12 @@ const TOOL = {
 // for the files context so chat history + tool schema fit.
 const MAX_FILES_CONTEXT_CHARS = 700_000;
 const MAX_FILE_CHARS = 20_000;
-const OPENAI_TIMEOUT_MS = 120_000;
-const DEFAULT_OPENAI_MODEL = "gpt-4o";
+const OPENAI_TIMEOUT_MS = 180_000;
+const DEFAULT_MODEL = "claude-3-5-sonnet";
+const WAVESPEED_BASE_URL = "https://llm.wavespeed.ai/v1";
 
-function resolveOpenAIModel(requested: string | null): string {
-  const model = (requested || DEFAULT_OPENAI_MODEL).trim();
-  // o1-preview is unavailable for this project and is not compatible with the
-  // standard chat-completions JSON workflow used by this function.
-  if (/^o1-preview$/i.test(model)) return DEFAULT_OPENAI_MODEL;
-  return model;
+function resolveModel(requested: string | null): string {
+  return (requested || DEFAULT_MODEL).trim();
 }
 
 const JSON_ENVELOPE_INSTRUCTIONS = `You MUST respond with ONLY a single JSON object (no prose, no markdown fences) matching this exact TypeScript shape:
