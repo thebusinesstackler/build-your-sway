@@ -112,8 +112,8 @@ const TOOL = {
 const MAX_FILES_CONTEXT_CHARS = 700_000;
 const MAX_FILE_CHARS = 20_000;
 const OPENAI_TIMEOUT_MS = 180_000;
-const DEFAULT_MODEL = "anthropic/claude-3-5-sonnet";
-const WAVESPEED_BASE_URL = "https://llm.wavespeed.ai/v1";
+const DEFAULT_MODEL = "gpt-4o-mini";
+const OPENAI_BASE_URL = "https://api.openai.com/v1";
 
 function resolveModel(requested: string | null): string {
   return (requested || DEFAULT_MODEL).trim();
@@ -207,10 +207,10 @@ serve(async (req) => {
 
   try {
     const { messages = [], files = {}, userMessage, buildBrief = null, brandKit = null } = await req.json();
-    const WAVESPEED_API_KEY = Deno.env.get("WAVESPEED_API_KEY");
+    const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
     const MODEL = resolveModel(Deno.env.get("AI_MODEL"));
-    const BASE_URL = WAVESPEED_BASE_URL;
-    if (!WAVESPEED_API_KEY) throw new Error("WAVESPEED_API_KEY is not configured");
+    const BASE_URL = OPENAI_BASE_URL;
+    if (!OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not configured");
 
     const filesContext = buildFilesContext(files);
 
@@ -242,7 +242,7 @@ serve(async (req) => {
       resp = await fetch(`${BASE_URL}/chat/completions`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${WAVESPEED_API_KEY}`,
+          Authorization: `Bearer ${OPENAI_API_KEY}`,
           "Content-Type": "application/json",
         },
         signal: controller.signal,
@@ -276,8 +276,8 @@ serve(async (req) => {
     }
     if (!resp.ok) {
       const text = await resp.text();
-      console.error("WaveSpeed generation error:", resp.status, text);
-      return new Response(JSON.stringify({ error: `WaveSpeed generation error: ${resp.status}` }), {
+      console.error("OpenAI generation error:", resp.status, text);
+      return new Response(JSON.stringify({ error: `OpenAI generation error: ${resp.status}` }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -339,7 +339,7 @@ serve(async (req) => {
         summary: parsed.summary || `Updated project with ${MODEL}`,
         fileOps,
         brandKit: parsed.brandKit,
-        diagnostics: { provider: "wavespeed", model: MODEL, fileOps: fileOps.length },
+        diagnostics: { provider: "openai", model: MODEL, fileOps: fileOps.length },
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
