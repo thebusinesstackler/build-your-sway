@@ -9,7 +9,6 @@ import {
   RotateCcw,
   ExternalLink,
   Download,
-  Map,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
@@ -32,7 +31,6 @@ import { FileTree } from "@/components/file-tree";
 import { CodeEditor } from "@/components/code-editor";
 import { ConnectGithubButton } from "@/components/connect-github-button";
 import { PushToGithub } from "@/components/push-to-github";
-import { PageMap } from "@/components/page-map";
 import type { Project, Task } from "@/lib/types";
 
 export const Route = createFileRoute("/project/$id")({
@@ -47,7 +45,7 @@ function ProjectPage() {
   const project = useProject(id);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<"preview" | "code" | "map" | "changes" | "logs">("preview");
+  const [view, setView] = useState<"preview" | "code" | "changes" | "logs">("preview");
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [autoSent, setAutoSent] = useState(false);
   const [reimporting, setReimporting] = useState(false);
@@ -330,12 +328,6 @@ function ProjectPage() {
                   <Eye className="h-3 w-3" /> Preview
                 </button>
                 <button
-                  onClick={() => setView("map")}
-                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 ${view === "map" ? "bg-accent text-foreground" : "text-muted-foreground"}`}
-                >
-                  <Map className="h-3 w-3" /> Page map
-                </button>
-                <button
                   onClick={() => setView("changes")}
                   className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 ${view === "changes" ? "bg-accent text-foreground" : "text-muted-foreground"}`}
                 >
@@ -394,7 +386,7 @@ function ProjectPage() {
               </div>
             </div>
 
-            {(view === "preview" || view === "map") && pageList.length > 0 && (
+            {view === "preview" && pageList.length > 0 && (
               <div className="flex items-center gap-1 overflow-x-auto border-b border-border bg-background/40 px-2 py-1">
                 <span className="px-1 text-[10px] uppercase tracking-wide text-muted-foreground">Pages</span>
                 {pageList.map((p) => {
@@ -405,8 +397,6 @@ function ProjectPage() {
                       onClick={() => {
                         setActivePage(p);
                         setActiveFile(p);
-                        if (view === "map") return;
-                        setView("preview");
                       }}
                       title={p}
                       className={`shrink-0 rounded px-2 py-1 text-[11px] font-mono transition-colors ${
@@ -434,16 +424,6 @@ function ProjectPage() {
                 ) : (
                   <PreviewFrame doc={previewDoc} projectId={project.id} />
                 )
-              ) : view === "map" ? (
-                <PageMap
-                  files={files}
-                  pages={pageList}
-                  activePage={activePage}
-                  onSelectPage={(path) => {
-                    setActivePage(path);
-                    setActiveFile(path);
-                  }}
-                />
               ) : view === "changes" ? (
                 <ChangesPanel tasks={project.tasks} />
               ) : view === "logs" ? (
