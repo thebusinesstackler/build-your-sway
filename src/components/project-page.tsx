@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createLazyFileRoute, getRouteApi, Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import ReactMarkdown from "react-markdown";
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
 import {
@@ -25,7 +26,7 @@ import type { Project, Task } from "@/lib/types";
 
 type IconProps = { className?: string };
 
-function SvgIcon({ className, children }: IconProps & { children: React.ReactNode }) {
+function SvgIcon({ className, children }: IconProps & { children: ReactNode }) {
   return (
     <svg
       className={className}
@@ -76,8 +77,6 @@ function CircleCheck(props: IconProps) {
 
 const routeApi = getRouteApi("/project/$id");
 
-export const Route = createLazyFileRoute("/project/$id")({ component: ProjectPage });
-
 function Spinner({ className }: { className?: string }) {
   return (
     <span
@@ -87,7 +86,7 @@ function Spinner({ className }: { className?: string }) {
   );
 }
 
-function ProjectPage() {
+export function ProjectPage() {
   const { id } = routeApi.useParams();
   const { q } = routeApi.useSearch();
   const project = useProject(id);
