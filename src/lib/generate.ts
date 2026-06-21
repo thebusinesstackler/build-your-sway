@@ -46,11 +46,7 @@ export async function generate(opts: {
       buildBrief: opts.buildBrief,
       brandKit: opts.brandKit,
     },
-    } as Parameters<typeof supabase.functions.invoke>[1] & { signal?: AbortSignal },
-  );
-
-  // Note: signal is passed through invoke options; functions-js forwards it to fetch.
-  void opts.signal;
+  });
 
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const timeoutPromise = new Promise<never>((_, reject) => {
