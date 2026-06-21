@@ -126,16 +126,16 @@ function Home() {
       </header>
 
       {/* Hero */}
-      <section className="mx-auto max-w-3xl px-6 pt-20 pb-12 text-center">
+      <section className="mx-auto max-w-3xl px-4 pt-10 pb-10 text-center sm:px-6 sm:pt-20 sm:pb-12">
         <div className="inline-flex items-center gap-2 rounded-full border border-border bg-[var(--color-panel)] px-3 py-1 text-xs text-muted-foreground">
           <span className="h-1.5 w-1.5 rounded-full bg-primary" />
           Codex-powered no-code builder
         </div>
-        <h1 className="mt-6 text-5xl font-semibold tracking-tight">
+        <h1 className="mt-5 text-3xl font-semibold tracking-tight sm:mt-6 sm:text-5xl">
           Describe a site.<br />
           <span className="text-muted-foreground">Get a scroll-stopping first draft.</span>
         </h1>
-        <p className="mt-4 text-base text-muted-foreground">
+        <p className="mt-3 text-sm text-muted-foreground sm:mt-4 sm:text-base">
           Type your idea, choose a vibe, and get a polished website you can refine through chat.
         </p>
 
