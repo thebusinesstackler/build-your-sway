@@ -336,10 +336,10 @@ serve(async (req) => {
     return new Response(
       JSON.stringify({
         reply,
-        summary: parsed.summary || `Updated project with ${OPENAI_MODEL}`,
+        summary: parsed.summary || `Updated project with ${MODEL}`,
         fileOps,
         brandKit: parsed.brandKit,
-        diagnostics: { provider: "openai", model: OPENAI_MODEL, fileOps: fileOps.length },
+        diagnostics: { provider: "wavespeed", model: MODEL, fileOps: fileOps.length },
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
