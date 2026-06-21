@@ -309,7 +309,7 @@ export function ProjectPage() {
       )}
 
       <div className="min-h-0 flex-1 overflow-hidden lg:grid lg:grid-cols-[minmax(260px,22%)_minmax(180px,18%)_1fr]">
-        <div className="flex h-full min-h-0">
+        <div className={`h-full min-h-0 ${mobileTab === "chat" ? "flex" : "hidden"} lg:flex`}>
           <aside className="flex h-full min-h-0 w-full flex-col border-r border-border bg-[var(--color-panel)]">
             <ChatPane
               messages={project.messages}
