@@ -104,6 +104,7 @@ const TOOL = {
 // for the files context so chat history + tool schema fit.
 const MAX_FILES_CONTEXT_CHARS = 700_000;
 const MAX_FILE_CHARS = 20_000;
+const OPENAI_TIMEOUT_MS = 90_000;
 
 const SKIP_DIRS = [
   "node_modules/", "dist/", "build/", ".next/", ".turbo/", ".cache/",
@@ -175,19 +176,41 @@ serve(async (req) => {
       { role: "user", content: userMessage },
     ];
 
-    const resp = await fetch(`${BASE_URL}/chat/completions`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${OPENAI_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: OPENAI_MODEL,
-        messages: chatMessages,
-        tools: [TOOL],
-        tool_choice: { type: "function", function: { name: "apply_changes" } },
-      }),
-    });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), OPENAI_TIMEOUT_MS);
+    let resp: Response;
+    try {
+      resp = await fetch(`${BASE_URL}/chat/completions`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${OPENAI_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: OPENAI_MODEL,
+          messages: chatMessages,
+          tools: [TOOL],
+          tool_choice: { type: "function", function: { name: "apply_changes" } },
+        }),
+      });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") {
+        return new Response(
+          JSON.stringify({
+            error:
+              "Generation timed out after 90 seconds. Try a smaller request or ask for one page/section at a time.",
+          }),
+          {
+            status: 504,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
+        );
+      }
+      throw e;
+    } finally {
+      clearTimeout(timeout);
+    }
 
     if (resp.status === 429) {
       return new Response(JSON.stringify({ error: "Rate limit exceeded. Please wait a moment and try again." }), {

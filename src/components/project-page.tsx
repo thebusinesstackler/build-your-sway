@@ -6,6 +6,7 @@ import {
   addMessage,
   completeTask,
   failTask,
+  failStaleRunningTasks,
   restoreTask,
   saveFile,
   saveProject,
@@ -24,6 +25,8 @@ import { PushToGithub } from "@/components/push-to-github";
 import type { Project, Task } from "@/lib/types";
 
 type IconProps = { className?: string };
+
+const STALE_TASK_MS = 2 * 60 * 1000;
 
 function SvgIcon({ className, children }: IconProps & { children: ReactNode }) {
   return (
@@ -154,6 +157,11 @@ export function ProjectPage() {
 
   useEffect(() => {
     if (!project) return;
+    failStaleRunningTasks(project.id, STALE_TASK_MS);
+  }, [project?.id]);
+
+  useEffect(() => {
+    if (!project) return;
     if (!project.githubOwner || !project.githubRepo) return;
     if (project.siteUrl || project.screenshotUrl) return;
     if (detectingSite) return;
@@ -207,11 +215,14 @@ export function ProjectPage() {
         messages: project.messages,
         files: project.files,
         userMessage: trimmed,
+        buildBrief: project.buildBrief,
+        brandKit: project.brandKit,
       });
       completeTask(project.id, task.id, {
         fileOps: res.fileOps,
         summary: res.summary,
         assistantReply: res.reply,
+        brandKit: res.brandKit,
       });
       if (res.fileOps.some((op) => op.type === "write" && op.path.endsWith(".html"))) {
         setView("preview");

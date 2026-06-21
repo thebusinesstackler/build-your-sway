@@ -13,6 +13,19 @@ export interface GenerateResponse {
   brandKit?: BrandKit;
 }
 
+const GENERATION_TIMEOUT_MS = 120_000;
+
+type FunctionInvokeError = {
+  message?: string;
+  context?: {
+    body?: unknown;
+  };
+};
+
+type GenerateErrorResponse = Partial<GenerateResponse> & {
+  error?: string;
+};
+
 export async function generate(opts: {
   messages: ChatMessage[];
   files: FileMap;
@@ -20,7 +33,7 @@ export async function generate(opts: {
   buildBrief?: BuildBrief;
   brandKit?: BrandKit;
 }): Promise<GenerateResponse> {
-  const { data, error } = await supabase.functions.invoke("generate", {
+  const invokePromise = supabase.functions.invoke("generate", {
     body: {
       messages: opts.messages.map((m) => ({ role: m.role, content: m.content })),
       files: opts.files,
@@ -29,25 +42,44 @@ export async function generate(opts: {
       brandKit: opts.brandKit,
     },
   });
+
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      reject(
+        new Error(
+          "Generation timed out after 2 minutes. Try a smaller request or ask for one page/section at a time.",
+        ),
+      );
+    }, GENERATION_TIMEOUT_MS);
+  });
+
+  const { data, error } = await Promise.race([invokePromise, timeoutPromise]).finally(() => {
+    if (timeoutId) clearTimeout(timeoutId);
+  });
   if (error) {
-    const msg = (error as any).context?.body
-      ? await tryReadError((error as any).context)
-      : error.message;
+    const functionError = error as FunctionInvokeError;
+    const msg = functionError.context?.body
+      ? await tryReadError(functionError.context)
+      : functionError.message;
     throw new Error(msg || "Generation failed");
   }
-  if (!data || (data as any).error) {
-    throw new Error((data as any)?.error || "Generation failed");
+  const responseData = data as GenerateErrorResponse | null;
+  if (!responseData || responseData.error) {
+    throw new Error(responseData?.error || "Generation failed");
   }
   return data as GenerateResponse;
 }
 
-async function tryReadError(ctx: any): Promise<string> {
+async function tryReadError(ctx: { body?: unknown }): Promise<string> {
   try {
     const body = ctx.body;
     if (typeof body === "string") {
-      const j = JSON.parse(body);
-      return j.error || body;
+      const parsed = JSON.parse(body) as { error?: string };
+      return parsed.error || body;
     }
-  } catch {}
+  } catch {
+    return "Generation failed";
+  }
   return "Generation failed";
 }

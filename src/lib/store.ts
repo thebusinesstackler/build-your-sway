@@ -183,7 +183,7 @@ export function startTask(id: string, prompt: string): Task {
 export function completeTask(
   id: string,
   taskId: string,
-  opts: { fileOps: FileOp[]; summary: string; assistantReply: string; brandKit?: BrandKit }
+  opts: { fileOps: FileOp[]; summary: string; assistantReply: string; brandKit?: BrandKit },
 ) {
   const p = getProject(id)!;
   const task = p.tasks.find((t) => t.id === taskId);
@@ -221,6 +221,28 @@ export function failTask(id: string, taskId: string, error: string) {
     createdAt: Date.now(),
   });
   writeProject(p);
+}
+
+export function failStaleRunningTasks(id: string, maxAgeMs: number) {
+  const p = getProject(id);
+  if (!p) return false;
+  const now = Date.now();
+  const stale = p.tasks.filter((t) => t.status === "running" && now - t.createdAt > maxAgeMs);
+  if (stale.length === 0) return false;
+
+  for (const task of stale) {
+    task.status = "failed";
+    task.error = "Generation was interrupted. Please try again with a smaller request.";
+  }
+  p.messages.push({
+    id: nanoid(8),
+    role: "assistant",
+    content:
+      "⚠️ A previous build was interrupted, so I cleared the stuck running state. Please try again with a smaller request.",
+    createdAt: now,
+  });
+  writeProject(p);
+  return true;
 }
 
 export function restoreTask(id: string, taskId: string) {
