@@ -190,24 +190,60 @@ serve(async (req) => {
   try {
     const { messages = [], files = {}, userMessage, buildBrief = null, brandKit = null } = await req.json();
     const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
-    const OPENAI_MODEL = Deno.env.get("AI_MODEL") || "gpt-4o";
+    const OPENAI_MODEL = Deno.env.get("AI_MODEL") || "o1-preview";
     const BASE_URL = "https://api.openai.com/v1";
     if (!OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not configured");
 
+    // o1-preview / o1-mini do not support: system role, tools/function-calling,
+    // temperature, tool_choice. Fold the system prompt into the first user
+    // message and ask for a strict JSON envelope we parse manually.
+    const isOSeries = /^o1|^o3|^o4/i.test(OPENAI_MODEL);
+
     const filesContext = buildFilesContext(files);
-    const chatMessages = [
-      { role: "system", content: SYSTEM_PROMPT },
-      {
-        role: "system",
-        content: `Current project files:\n\n${filesContext}`,
-      },
-      {
-        role: "system",
-        content: `Project creative brief:\n${JSON.stringify(buildBrief, null, 2)}\n\nExisting brand kit:\n${JSON.stringify(brandKit, null, 2)}`,
-      },
-      ...messages,
-      { role: "user", content: userMessage },
-    ];
+
+    const priorTranscript = (messages as Array<{ role: string; content: string }>)
+      .map((m) => `${m.role.toUpperCase()}: ${m.content}`)
+      .join("\n\n");
+
+    const briefBlock = `Project creative brief:\n${JSON.stringify(buildBrief, null, 2)}\n\nExisting brand kit:\n${JSON.stringify(brandKit, null, 2)}`;
+    const filesBlock = `Current project files:\n\n${filesContext}`;
+
+    let chatMessages: Array<{ role: string; content: string }>;
+    if (isOSeries) {
+      const combinedUser = [
+        SYSTEM_PROMPT,
+        "",
+        "---",
+        briefBlock,
+        "---",
+        filesBlock,
+        "---",
+        priorTranscript ? `Prior conversation:\n${priorTranscript}\n\n---\n` : "",
+        `USER REQUEST:\n${userMessage}`,
+        "",
+        "---",
+        JSON_ENVELOPE_INSTRUCTIONS,
+      ].filter(Boolean).join("\n");
+      chatMessages = [{ role: "user", content: combinedUser }];
+    } else {
+      chatMessages = [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "system", content: filesBlock },
+        { role: "system", content: briefBlock },
+        { role: "system", content: JSON_ENVELOPE_INSTRUCTIONS },
+        ...messages,
+        { role: "user", content: userMessage },
+      ];
+    }
+
+    const requestBody: Record<string, unknown> = {
+      model: OPENAI_MODEL,
+      messages: chatMessages,
+    };
+    if (!isOSeries) {
+      // gpt-4o / 4.1 supports response_format json_object for stricter parsing.
+      requestBody.response_format = { type: "json_object" };
+    }
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), OPENAI_TIMEOUT_MS);
@@ -220,24 +256,15 @@ serve(async (req) => {
           "Content-Type": "application/json",
         },
         signal: controller.signal,
-        body: JSON.stringify({
-          model: OPENAI_MODEL,
-          messages: chatMessages,
-          tools: [TOOL],
-          tool_choice: { type: "function", function: { name: "apply_changes" } },
-        }),
+        body: JSON.stringify(requestBody),
       });
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") {
         return new Response(
           JSON.stringify({
-            error:
-              "Generation timed out after 90 seconds. Try a smaller request or ask for one page/section at a time.",
+            error: `Generation timed out after ${Math.round(OPENAI_TIMEOUT_MS / 1000)} seconds. Try a smaller request or ask for one page/section at a time.`,
           }),
-          {
-            status: 504,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          },
+          { status: 504, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       }
       throw e;
@@ -267,22 +294,25 @@ serve(async (req) => {
     }
 
     const data = await resp.json();
-    const choice = data.choices?.[0];
-    const message = choice?.message;
-    const toolCall = message?.tool_calls?.[0];
-    if (!toolCall || toolCall.function?.name !== "apply_changes") {
+    const message = data.choices?.[0]?.message;
+    const rawContent: string = message?.content ?? "";
+
+    const jsonText = extractJsonObject(rawContent);
+    if (!jsonText) {
+      console.error("Model did not return JSON envelope. Raw:", rawContent.slice(0, 500));
       return new Response(
         JSON.stringify({ error: "Model did not return file changes. Please try again." }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    let parsed: { summary: string; reply?: string; brandKit?: any; operations: any[] };
+    let parsed: { summary?: string; reply?: string; brandKit?: any; operations?: any[] };
     try {
-      parsed = JSON.parse(toolCall.function.arguments);
+      parsed = JSON.parse(jsonText);
     } catch (e) {
+      console.error("Failed to parse model JSON:", e, jsonText.slice(0, 500));
       return new Response(
-        JSON.stringify({ error: "Failed to parse tool call arguments." }),
+        JSON.stringify({ error: "Failed to parse model response as JSON." }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -302,7 +332,7 @@ serve(async (req) => {
     if (fileOps.length === 0) {
       return new Response(
         JSON.stringify({
-          error: "Codex returned no file changes. Try a more specific build request, or check the model/tool configuration.",
+          error: "Model returned no file changes. Try a more specific build request, or check the model/tool configuration.",
         }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
@@ -310,7 +340,6 @@ serve(async (req) => {
 
     const reply =
       (parsed.reply && String(parsed.reply).trim()) ||
-      (message?.content && String(message.content).trim()) ||
       parsed.summary ||
       "Done.";
 
