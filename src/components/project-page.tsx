@@ -214,6 +214,8 @@ export function ProjectPage() {
     addMessage(project.id, { role: "user", content: trimmed });
     const task = startTask(project.id, trimmed);
     setView("preview");
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       const res = await generate({
         messages: project.messages,
@@ -221,6 +223,7 @@ export function ProjectPage() {
         userMessage: trimmed,
         buildBrief: project.buildBrief,
         brandKit: project.brandKit,
+        signal: controller.signal,
       });
       completeTask(project.id, task.id, {
         fileOps: res.fileOps,
@@ -235,10 +238,16 @@ export function ProjectPage() {
       }
       setMode("chat");
     } catch (e: any) {
-      failTask(project.id, task.id, e?.message || "Generation failed");
+      const isAbort = e?.name === "AbortError" || controller.signal.aborted;
+      failTask(project.id, task.id, isAbort ? "Canceled" : e?.message || "Generation failed");
     } finally {
+      abortRef.current = null;
       setBusy(false);
     }
+  }
+
+  function cancelGeneration() {
+    abortRef.current?.abort();
   }
 
   useEffect(() => {
