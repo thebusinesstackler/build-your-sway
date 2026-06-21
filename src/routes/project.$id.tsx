@@ -3,13 +3,12 @@ import { createFileRoute, Link, useSearch } from "@tanstack/react-router";
 import {
   Sparkles,
   Send,
-  Loader2,
   Eye,
-  Code2,
+  Code,
   RotateCcw,
   ExternalLink,
   Download,
-  CheckCircle2,
+  CircleCheck,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
@@ -36,10 +35,18 @@ import type { Project, Task } from "@/lib/types";
 
 export const Route = createFileRoute("/project/$id")({
   ssr: false,
-  codeSplitGroupings: [["loader", "component"]],
   validateSearch: (s: Record<string, unknown>) => ({ q: typeof s.q === "string" ? s.q : undefined }),
   component: ProjectPage,
 });
+
+function Spinner({ className }: { className?: string }) {
+  return (
+    <span
+      className={`inline-block animate-spin rounded-full border-2 border-current border-r-transparent ${className ?? ""}`}
+      aria-hidden="true"
+    />
+  );
+}
 
 function ProjectPage() {
   const { id } = Route.useParams();
@@ -222,7 +229,7 @@ function ProjectPage() {
               className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
               title="Re-fetch files from GitHub"
             >
-              {reimporting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
+              {reimporting ? <Spinner className="h-3 w-3" /> : <Download className="h-3 w-3" />}
               {reimporting ? "Importing…" : "Reimport"}
             </button>
           )}
@@ -275,7 +282,7 @@ function ProjectPage() {
                     disabled={busy || !input.trim()}
                     className="inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-xs font-medium text-primary-foreground disabled:opacity-40"
                   >
-                    {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
+                    {busy ? <Spinner className="h-3 w-3" /> : <Send className="h-3 w-3" />}
                   </button>
                 </div>
               </div>
@@ -301,7 +308,7 @@ function ProjectPage() {
                       disabled={reimporting}
                       className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-1 text-[11px] hover:bg-accent disabled:opacity-50"
                     >
-                      {reimporting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
+                      {reimporting ? <Spinner className="h-3 w-3" /> : <Download className="h-3 w-3" />}
                       Import from GitHub
                     </button>
                   )}
@@ -323,7 +330,7 @@ function ProjectPage() {
                   onClick={() => setView("code")}
                   className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 ${view === "code" ? "bg-accent text-foreground" : "text-muted-foreground"}`}
                 >
-                  <Code2 className="h-3 w-3" /> Code
+                  <Code className="h-3 w-3" /> Code
                 </button>
                 <button
                   onClick={() => setView("preview")}
@@ -370,7 +377,7 @@ function ProjectPage() {
                     disabled={detectingSite}
                     className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-50"
                   >
-                    {detectingSite ? <Loader2 className="h-3 w-3 animate-spin" /> : <Eye className="h-3 w-3" />}
+                    {detectingSite ? <Spinner className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
                     {detectingSite ? "Detecting…" : "Detect live URL"}
                   </button>
                 )}
@@ -568,7 +575,7 @@ function BuildingPreviewOverlay({ prompt }: { prompt: string }) {
       <div className="mx-4 w-full max-w-md rounded-xl border border-primary/30 bg-[var(--color-panel)]/95 p-5 shadow-2xl">
         <div className="mb-3 flex items-center gap-3">
           <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <Loader2 className="h-5 w-5 animate-spin" />
+            <Spinner className="h-5 w-5" />
             <span className="absolute h-10 w-10 animate-ping rounded-full border border-primary/30" />
           </span>
           <div>
@@ -622,7 +629,7 @@ function NoPreviewHint({
               disabled={detecting}
               className="inline-flex items-center gap-1 rounded border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
             >
-              {detecting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Eye className="h-3 w-3" />}
+              {detecting ? <Spinner className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
               {detecting ? "Detecting…" : "Try auto-detect"}
             </button>
           )}
@@ -800,14 +807,14 @@ function ChatPane({
         {busy && (
           <div className="rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
             <div className="mb-1 flex items-center gap-2 font-medium text-primary">
-              <Loader2 className="h-3 w-3 animate-spin" /> Building<span className="animate-pulse">…</span>
+              <Spinner className="h-3 w-3" /> Building<span className="animate-pulse">…</span>
             </div>
             <div className="space-y-1">
               <div className="flex items-center gap-1.5">
-                <CheckCircle2 className="h-3 w-3 text-emerald-400" /> Request received
+                <CircleCheck className="h-3 w-3 text-emerald-400" /> Request received
               </div>
               <div className="flex items-center gap-1.5">
-                <Loader2 className="h-3 w-3 animate-spin" /> Generating code changes and refreshing preview
+                <Spinner className="h-3 w-3" /> Generating code changes and refreshing preview
               </div>
             </div>
           </div>
