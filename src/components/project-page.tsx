@@ -27,6 +27,32 @@ import type { Project, Task } from "@/lib/types";
 type IconProps = { className?: string };
 
 const STALE_TASK_MS = 2 * 60 * 1000;
+const MIN_BUILD_VISIBILITY_MS = 12_000;
+
+function delay(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isModelQuestion(text: string) {
+  return /\b(model|glm|fable|wavespeed|wave speed|provider|fallback|fall back|ai engine)\b/i.test(text) &&
+    /\b(what|which|using|use|uses|configured|running|powered|provider|fallback|fall back)\b/i.test(text);
+}
+
+function modelAnswer(project: Project | null | undefined, genMode: "fast" | "agent") {
+  const latestDiagnostics = [...(project?.tasks ?? [])].reverse().find((task) => task.diagnostics)?.diagnostics;
+  const attempts = latestDiagnostics?.attemptedModels
+    ?.map((attempt) => `${attempt.ok ? "✓" : "•"} ${attempt.model}${attempt.status ? ` (${attempt.status})` : ""}`)
+    .join("\n");
+  return [
+    `Fast mode is configured for WaveSpeed AI through the OpenAI-compatible gateway.`,
+    `Primary model: \`zai/glm-5.2\` (GLM 5.2).`,
+    `Fallback model: \`anthropic/claude-fable-5\` when the primary model has a retryable failure.`,
+    `Current composer mode: **${genMode === "agent" ? "Agent" : "Fast"}**. Agent mode uses the configured Codex worker instead of the WaveSpeed fast generator.`,
+    latestDiagnostics?.model ? `Last completed run used: \`${latestDiagnostics.model}\`${latestDiagnostics.fallbackUsed ? " after fallback" : ""}.` : `No completed generation diagnostics are available yet for this project.`,
+    attempts ? `\nRecent model attempts:\n${attempts}` : "",
+  ].filter(Boolean).join("\n\n");
+}
+
 
 function SvgIcon({ className, children }: IconProps & { children: ReactNode }) {
   return (
@@ -213,17 +239,24 @@ export function ProjectPage() {
     fileList.some((p) => p.endsWith(".html")) || !!project?.siteUrl || !!project?.screenshotUrl;
   const runningTask = project?.tasks.find((task) => task.status === "running");
 
-  async function send(text: string) {
+  async function send(text: string, intent: "chat" | "build" = mode) {
     const trimmed = text.trim();
     if (!trimmed || busy || !project) return;
     setInput("");
-    setBusy(true);
     addMessage(project.id, { role: "user", content: trimmed });
+
+    if (intent === "chat" && isModelQuestion(trimmed)) {
+      addMessage(project.id, { role: "assistant", content: modelAnswer(project, genMode) });
+      return;
+    }
+
+    setBusy(true);
     const task = startTask(project.id, trimmed);
     setView("preview");
     const controller = new AbortController();
     abortRef.current = controller;
     try {
+      const startedAt = Date.now();
       const res = await generate({
         messages: project.messages,
         files: project.files,
@@ -233,11 +266,14 @@ export function ProjectPage() {
         signal: controller.signal,
         generationMode: genMode,
       });
+      const remainingBuildTime = MIN_BUILD_VISIBILITY_MS - (Date.now() - startedAt);
+      if (remainingBuildTime > 0 && !controller.signal.aborted) await delay(remainingBuildTime);
       completeTask(project.id, task.id, {
         fileOps: res.fileOps,
         summary: res.summary,
         assistantReply: res.reply,
         brandKit: res.brandKit,
+        diagnostics: res.diagnostics,
       });
       const firstWritten = res.fileOps.find((op) => op.type === "write");
       if (firstWritten) setActiveFile(firstWritten.path);
@@ -349,7 +385,7 @@ export function ProjectPage() {
         input={input}
         setInput={setInput}
         busy={busy}
-        onGenerate={() => { setMode("build"); send(input || "Create a polished AI video generator dashboard matching the current product direction."); }}
+        onGenerate={() => { setMode("build"); send(input || "Create a polished AI video generator dashboard matching the current product direction.", "build"); }}
       />
 
       <div className={`min-h-0 flex-1 overflow-hidden border-t border-[#1d2027] lg:grid ${filesCollapsed ? "lg:grid-cols-[minmax(280px,24%)_42px_1fr]" : "lg:grid-cols-[minmax(280px,24%)_minmax(210px,18%)_1fr]"}`}>
@@ -361,7 +397,7 @@ export function ProjectPage() {
                   <div className="text-sm font-semibold">AI project partner</div>
                   <div className="text-[11px] text-muted-foreground">Strategist · UX designer · full-stack builder</div>
                 </div>
-                <div className="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-1 text-[10px] text-sky-300">OpenAI-ready</div>
+                <div className="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-1 text-[10px] text-sky-300">GLM 5.2 ready</div>
               </div>
               <div className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-background/70 p-1 text-xs">
                 {(["chat", "build"] as const).map((item) => (
@@ -384,7 +420,7 @@ export function ProjectPage() {
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); setMode("build"); send(input); }
+                    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input, mode); }
                   }}
                   placeholder={busy ? "Building the project…" : mode === "chat" ? "Discuss pages, features, audience, design style…" : "Describe what to build or improve…"}
                   disabled={busy}
@@ -399,7 +435,7 @@ export function ProjectPage() {
                         type="button"
                         onClick={() => setGenMode("fast")}
                         className={`px-1.5 py-0.5 ${genMode === "fast" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                        title="Fast: single OpenAI call (current generator)"
+                        title="Fast: WaveSpeed GLM 5.2 with Fable fallback"
                       >
                         Fast
                       </button>
@@ -416,8 +452,7 @@ export function ProjectPage() {
                   <button
                     onClick={() => {
                       if (busy) { cancelGeneration(); return; }
-                      setMode("build");
-                      send(input);
+                      send(input, mode);
                     }}
                     disabled={!busy && !input.trim()}
                     title={busy ? "Stop generation" : "Send"}
@@ -736,8 +771,9 @@ function LogsPanel({ tasks }: { tasks: Task[] }) {
             how many files changed, and any generation errors.
           </p>
           <div className="mt-4 rounded border border-border bg-background p-3 font-mono text-[11px] text-muted-foreground">
-            Required server env: OPENAI_API_KEY<br />
-            Optional: OPENAI_MODEL, OPENAI_BASE_URL
+            Required fast env: WAVESPEED_API_KEY<br />
+            Optional fast env: AI_MODEL, AI_FALLBACK_MODEL, AI_BASE_URL<br />
+            Default route: zai/glm-5.2 → anthropic/claude-fable-5
           </div>
         </div>
       </div>
@@ -1123,6 +1159,11 @@ function TaskChip({ task, onRestore }: { task: Task; onRestore: (id: string) => 
           <span className="text-muted-foreground/60">
             · {ops} file{ops === 1 ? "" : "s"}
           </span>
+          {task.diagnostics?.model && (
+            <span className="max-w-[180px] truncate text-muted-foreground/60">
+              · {task.diagnostics.fallbackUsed ? "fallback " : ""}{task.diagnostics.model}
+            </span>
+          )}
           <button
             onClick={() => onRestore(task.id)}
             className="ml-1 inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
