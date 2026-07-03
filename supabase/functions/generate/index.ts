@@ -44,7 +44,7 @@ Before returning, self-review against this checklist and fix failures in the fil
 - Pick ONE distinctive direction: editorial luxe, brutalist, neo-modern minimal, glassy aurora, warm earthy, dark futurist, retro-print, Swiss grid, cinematic SaaS, etc. Commit fully.
 - Use CSS custom properties for a real design system: --color-*, --space-*, --radius-*, --shadow-*, --font-display, --font-body, --ease-*, gradients.
 - Build custom components: premium buttons, cards, nav, footer, forms, empty states, interactive panels. Browser defaults are unacceptable.
-- Typography: pair a distinctive display font with a clean body font from Google Fonts. Use fluid clamp() sizing, generous line-height, real letter-spacing.
+- Typography: pair a distinctive display style with a clean body face. Prefer robust system font stacks unless the user asks for hosted fonts; use fluid clamp() sizing, generous line-height, real letter-spacing.
 - Layout: CSS Grid + Flexbox, generous whitespace, asymmetry where appropriate, full-bleed sections, container max-width ~1200px, consistent vertical rhythm.
 - Color: cohesive palette with one bold accent. Real contrast (WCAG AA+). Tasteful gradients/noise/texture where it elevates.
 - Motion: subtle hover transitions, reveal-on-scroll, FAQ accordion, mobile menu, micro-interactions on controls. Never gratuitous.
@@ -53,64 +53,13 @@ Before returning, self-review against this checklist and fix failures in the fil
 
 # Content quality
 - Write real, specific, on-brand copy. No "Lorem ipsum", no "Your headline here". Invent a believable brand name, taglines, feature copy, testimonials with names + roles, FAQ Q&As, pricing tiers, footer links.
-- Use https://images.unsplash.com/photo-… URLs (with ?auto=format&fit=crop&w=1200&q=80) for photos when needed, or generate inline SVG illustrations. Always include alt text.
+- Prefer inline SVG illustrations, CSS art, gradients, and accessible placeholders. Use remote photos only when they clearly improve the brief, and always include alt text plus strong fallbacks.
 
 # Brand kit
 - Always produce/update the brandKit (voice, colors[], fonts, buttonStyle, visualDirection, animationStyle). Reuse the supplied brand kit on edits so the site stays coherent.
 
 # Chat reply
 - Friendly, specific markdown. Explain what was built/changed, call out 2-3 standout sections, confirm preview readiness, and suggest 2-3 sharp next prompts (e.g. "Add a pricing page", "Switch to a dark editorial palette", "Add a contact form").`;
-
-const TOOL = {
-  type: "function",
-  function: {
-    name: "apply_changes",
-    description: "Apply a set of file operations to the project and provide a short summary.",
-    parameters: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        summary: {
-          type: "string",
-          description: "Short one-line summary of the change (used for the task chip).",
-        },
-        reply: {
-          type: "string",
-          description: "Friendly markdown chat reply explaining what changed, what to review in preview, and suggested next steps.",
-        },
-        brandKit: {
-          type: "object",
-          additionalProperties: false,
-          description: "Generated or updated brand system for this project.",
-          properties: {
-            voice: { type: "string" },
-            colors: { type: "array", items: { type: "string" } },
-            fonts: { type: "string" },
-            buttonStyle: { type: "string" },
-            visualDirection: { type: "string" },
-            animationStyle: { type: "string" },
-          },
-          required: ["voice", "colors", "fonts", "buttonStyle", "visualDirection", "animationStyle"],
-        },
-        operations: {
-          type: "array",
-          description: "List of file operations. Use 'write' to create or overwrite, 'delete' to remove.",
-          items: {
-            type: "object",
-            additionalProperties: false,
-            properties: {
-              type: { type: "string", enum: ["write", "delete"] },
-              path: { type: "string", description: "Relative file path, e.g. 'index.html' or 'js/main.js'." },
-              content: { type: "string", description: "Full file content. Required for write." },
-            },
-            required: ["type", "path"],
-          },
-        },
-      },
-      required: ["summary", "reply", "brandKit", "operations"],
-    },
-  },
-};
 
 // Models on the gateway cap at ~1M tokens of input. Reserve ~700k chars (~175k tokens)
 // for the files context so chat history + tool schema fit.
@@ -238,6 +187,63 @@ function extractJsonObject(raw: string): string | null {
   const end = candidate.lastIndexOf("}");
   if (start === -1 || end === -1 || end <= start) return null;
   return candidate.slice(start, end + 1).trim();
+}
+
+function validateFilePath(path: string): string | null {
+  if (!path || typeof path !== "string") return "Missing file path.";
+  if (path.startsWith("/") || /^[a-z]:/i.test(path)) return `Invalid absolute path: ${path}`;
+  if (path.includes("\\")) return `Use forward slashes in paths: ${path}`;
+  if (path.split("/").some((part) => part === ".." || part === "")) return `Invalid relative path: ${path}`;
+  if (/^(node_modules|\.git|dist|build|\.next)(\/|$)/.test(path)) return `Refusing to write generated output into ${path}`;
+  return null;
+}
+
+function findLocalHtmlLinks(path: string, content: string): string[] {
+  const links: string[] = [];
+  const re = /<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(content))) {
+    const href = match[1].trim();
+    if (!href || href.startsWith("#") || /^(https?:|\/\/|mailto:|tel:|javascript:)/i.test(href)) continue;
+    if (!href.endsWith(".html") && !href.includes(".html#")) continue;
+    const clean = href.split("#")[0].split("?")[0];
+    const base = path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : "";
+    const parts = (base + clean).split("/");
+    const normalized: string[] = [];
+    for (const part of parts) {
+      if (!part || part === ".") continue;
+      if (part === "..") normalized.pop();
+      else normalized.push(part);
+    }
+    links.push(normalized.join("/"));
+  }
+  return links;
+}
+
+function validateGeneratedOutput(fileOps: Array<{ type: string; path: string; content?: string }>, existingFiles: Record<string, string>): string[] {
+  const issues: string[] = [];
+  const nextFiles = { ...existingFiles };
+  for (const op of fileOps) {
+    const pathIssue = validateFilePath(op.path);
+    if (pathIssue) issues.push(pathIssue);
+    if (op.type === "write" && typeof op.content === "string") nextFiles[op.path] = op.content;
+    if (op.type === "delete") delete nextFiles[op.path];
+  }
+  for (const op of fileOps) {
+    if (op.type !== "write" || typeof op.content !== "string") continue;
+    if (/lorem ipsum|your headline here|feature 1|testimonial 1|TODO|FIXME/i.test(op.content)) {
+      issues.push(`${op.path} contains placeholder or unfinished copy.`);
+    }
+    if (op.path.endsWith(".html")) {
+      if (!/<title>[^<]{3,}<\/title>/i.test(op.content)) issues.push(`${op.path} is missing a meaningful <title>.`);
+      if (!/<meta\s+name=["']description["']/i.test(op.content)) issues.push(`${op.path} is missing a meta description.`);
+      if (!/<meta\s+name=["']viewport["']/i.test(op.content)) issues.push(`${op.path} is missing a responsive viewport meta tag.`);
+      for (const link of findLocalHtmlLinks(op.path, op.content)) {
+        if (!nextFiles[link]) issues.push(`${op.path} links to missing local page ${link}.`);
+      }
+    }
+  }
+  return [...new Set(issues)].slice(0, 12);
 }
 
 
@@ -408,6 +414,19 @@ serve(async (req) => {
           error: "Model returned no file changes. Try a more specific build request, or check the model/tool configuration.",
         }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const qualityIssues = validateGeneratedOutput(fileOps, files);
+    if (qualityIssues.length > 0) {
+      return new Response(
+        JSON.stringify({
+          error: `Generated output failed quality checks:
+- ${qualityIssues.join("\n- ")}
+Please try again; revise the request or regenerate after addressing these checks.`,
+          diagnostics: { provider: PROVIDER, model: selectedModel, attemptedModels: attempts, qualityIssues },
+        }),
+        { status: 422, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
