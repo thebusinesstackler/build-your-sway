@@ -24,8 +24,12 @@ const corsHeaders = {
 const PROXY_TIMEOUT_MS = 10 * 60_000; // 10 min for external orchestrator
 const ORGO_BASE = "https://www.orgo.ai/api";
 const DIRECT_TIMEOUT_MS = 140_000; // stay under edge wall clock
+const DEFAULT_AGENT_MODEL = Deno.env.get("AGENT_MODEL") ?? "gpt-5.5";
+const DEFAULT_AGENT_REASONING_EFFORT =
+  Deno.env.get("AGENT_REASONING_EFFORT") ?? "high";
 const DEFAULT_AGENT_CMD =
-  Deno.env.get("AGENT_RUN_COMMAND") ?? "codex exec --quiet";
+  Deno.env.get("AGENT_RUN_COMMAND") ??
+  buildCodexCommand(DEFAULT_AGENT_MODEL, DEFAULT_AGENT_REASONING_EFFORT);
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -68,11 +72,12 @@ function json(body: unknown, status = 200) {
 // ---------- Proxy mode ----------
 
 async function runProxy(url: string, token: string, payload: unknown): Promise<Response> {
+  const endpoint = normalizeWorkerUrl(url);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), PROXY_TIMEOUT_MS);
   let resp: Response;
   try {
-    resp = await fetch(url, {
+    resp = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -96,10 +101,42 @@ async function runProxy(url: string, token: string, payload: unknown): Promise<R
   }
   const text = await resp.text();
   if (!resp.ok) {
-    console.error("Orchestrator error:", resp.status, text.slice(0, 500));
-    return json({ error: `Orchestrator ${resp.status}: ${text.slice(0, 300)}` }, 502);
+    const message = summarizeOrchestratorError(resp, text);
+    console.error("Orchestrator error:", resp.status, message);
+    return json({ error: message }, 502);
   }
   return new Response(text, { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+}
+
+function normalizeWorkerUrl(url: string): string {
+  const u = new URL(url);
+  const path = u.pathname.replace(/\/+$/, "");
+  if (!path || path === "") {
+    u.pathname = "/generate";
+  }
+  return u.toString();
+}
+
+function summarizeOrchestratorError(resp: Response, text: string): string {
+  const contentType = resp.headers.get("content-type") ?? "";
+  if (resp.status === 404 && contentType.includes("text/html")) {
+    return "Orchestrator 404: AGENT_WORKER_URL appears to point at a web app route instead of the worker endpoint. Set it to the orchestrator /generate endpoint, or provide the worker origin and SwayBuilder will append /generate automatically.";
+  }
+  return `Orchestrator ${resp.status}: ${text.slice(0, 300)}`;
+}
+
+function shQuote(value: string): string {
+  return `'${value.replace(/'/g, `'"'"'`)}'`;
+}
+
+function buildCodexCommand(model: string, reasoningEffort: string): string {
+  return [
+    "codex exec --quiet",
+    "--model",
+    shQuote(model),
+    "-c",
+    shQuote(`model_reasoning_effort=${reasoningEffort}`),
+  ].join(" ");
 }
 
 // ---------- Direct Orgo mode ----------
@@ -171,7 +208,14 @@ async function runDirectOrgo(apiKey: string, workspaceId: string, payload: any):
     summary: `Codex agent run (${fileOps.length} file ops)`,
     fileOps,
     brandKit,
-    diagnostics: { provider: "orgo-direct", computerId, mode: "direct", runId },
+    diagnostics: {
+      provider: "orgo-direct",
+      computerId,
+      mode: "direct",
+      runId,
+      agentModel: DEFAULT_AGENT_MODEL,
+      reasoningEffort: DEFAULT_AGENT_REASONING_EFFORT,
+    },
   });
 }
 
