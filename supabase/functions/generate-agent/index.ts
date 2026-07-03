@@ -113,14 +113,20 @@ function normalizeWorkerUrl(url: string): string {
   const path = u.pathname.replace(/\/+$/, "");
   if (!path || path === "") {
     u.pathname = "/generate";
+  } else if (!path.endsWith("/generate")) {
+    u.pathname = `${path}/generate`;
   }
   return u.toString();
 }
 
 function summarizeOrchestratorError(resp: Response, text: string): string {
   const contentType = resp.headers.get("content-type") ?? "";
-  if (resp.status === 404 && contentType.includes("text/html")) {
-    return "Orchestrator 404: AGENT_WORKER_URL appears to point at a web app route instead of the worker endpoint. Set it to the orchestrator /generate endpoint, or provide the worker origin and SwayBuilder will append /generate automatically.";
+  if (contentType.includes("text/html")) {
+    const hint =
+      "AGENT_WORKER_URL is returning a web page instead of the JSON orchestrator API. " +
+      "Point it at the deployed builder-agent service /generate endpoint, not the SwayBuilder/Lovable preview URL.";
+    if (resp.status === 404) return `Orchestrator 404: ${hint}`;
+    return `Orchestrator ${resp.status}: ${hint}`;
   }
   return `Orchestrator ${resp.status}: ${text.slice(0, 300)}`;
 }
