@@ -559,7 +559,9 @@ export function ProjectPage() {
 
               <div className="relative min-h-0 flex-1 overflow-hidden bg-background">
                 {view === "preview" ? (
-                  project.siteUrl || project.screenshotUrl ? (
+                  previewable && pageList.length > 0 ? (
+                    <PreviewFrame doc={previewDoc} projectId={project.id} size={previewSize} />
+                  ) : project.siteUrl || project.screenshotUrl ? (
                     <SitePreview project={project} />
                   ) : !previewable ? (
                     <NoPreviewHint
