@@ -283,8 +283,10 @@ export function ProjectPage() {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-[radial-gradient(circle_at_top_left,rgba(124,58,237,0.16),transparent_32%),radial-gradient(circle_at_top_right,rgba(56,189,248,0.10),transparent_30%),var(--color-background)] text-foreground">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-[var(--color-panel)] px-3 py-2 sm:px-4">
+    <div className="flex h-screen bg-[#050609] text-foreground">
+      <LovableSidebar project={project} fileCount={fileList.length} tasks={project.tasks} />
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-l-[28px] border-l border-t border-[#26213a] bg-[#090a0f] shadow-2xl shadow-black/60">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1d2027] bg-[#0b0c12] px-3 py-2 sm:px-4">
         <Link to="/" className="flex min-w-0 items-center gap-2">
           <div className="grid h-6 w-6 shrink-0 place-items-center rounded bg-primary text-primary-foreground">
             <Sparkles className="h-3.5 w-3.5" />
@@ -343,7 +345,14 @@ export function ProjectPage() {
         </div>
       )}
 
-      <div className={`min-h-0 flex-1 overflow-hidden lg:grid ${filesCollapsed ? "lg:grid-cols-[minmax(300px,26%)_42px_1fr]" : "lg:grid-cols-[minmax(300px,26%)_minmax(220px,19%)_1fr]"}`}>
+      <GeneratorHero
+        input={input}
+        setInput={setInput}
+        busy={busy}
+        onGenerate={() => { setMode("build"); send(input || "Create a polished AI video generator dashboard matching the current product direction."); }}
+      />
+
+      <div className={`min-h-0 flex-1 overflow-hidden border-t border-[#1d2027] lg:grid ${filesCollapsed ? "lg:grid-cols-[minmax(280px,24%)_42px_1fr]" : "lg:grid-cols-[minmax(280px,24%)_minmax(210px,18%)_1fr]"}`}>
         <div className={`h-full min-h-0 ${mobileTab === "chat" ? "flex" : "hidden"} lg:flex`}>
           <aside className="flex h-full min-h-0 w-full flex-col border-r border-border bg-[rgba(16,19,26,0.88)] shadow-2xl shadow-black/30 backdrop-blur">
             <div className="border-b border-border p-3">
@@ -595,7 +604,69 @@ export function ProjectPage() {
           </section>
         </div>
       </div>
+      </main>
     </div>
+  );
+}
+
+function LovableSidebar({ project, fileCount, tasks }: { project: Project; fileCount: number; tasks: Task[] }) {
+  const nav = ["Dashboard", "Super Computer", "CREATE", "AI TOOLS", "AI Twin", "AI Spokesperson", "Hook Engine", "Video Repo"];
+  const done = tasks.filter((task) => task.status === "done").length;
+  return (
+    <aside className="hidden h-screen w-[230px] shrink-0 flex-col border-r border-[#171922] bg-[#07080d] px-3 py-4 lg:flex">
+      <Link to="/" className="mb-8 flex items-center gap-3 px-2">
+        <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-fuchsia-500 via-violet-500 to-cyan-400 text-white shadow-lg shadow-violet-500/25">
+          <Sparkles className="h-5 w-5" />
+        </div>
+        <div>
+          <div className="text-xs font-black uppercase tracking-[0.22em] text-white">Video</div>
+          <div className="-mt-1 bg-gradient-to-r from-cyan-300 to-violet-300 bg-clip-text text-lg font-black text-transparent">AI PRO</div>
+        </div>
+      </Link>
+      <nav className="space-y-1 text-sm">
+        {nav.map((item) => (
+          <button
+            key={item}
+            className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left transition ${item === "Video Repo" ? "bg-violet-500/14 text-violet-300" : item === item.toUpperCase() ? "text-[10px] font-semibold tracking-widest text-slate-500" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}
+          >
+            <span>{item}</span>
+            {(item === "Super Computer" || item === "AI Spokesperson" || item === "Hook Engine") && <span className="rounded-full border border-violet-400/30 bg-violet-500/15 px-1.5 py-0.5 text-[9px] text-violet-300">Beta</span>}
+          </button>
+        ))}
+      </nav>
+      <div className="mt-auto rounded-xl border border-[#242735] bg-[#0d0f16] p-3">
+        <div className="mb-2 flex items-center justify-between text-xs text-slate-400"><span>FREE PLAN</span><span>Upgrade ›</span></div>
+        <div className="text-lg font-bold text-white"><span className="text-red-400">{done}</span><span className="text-xs text-slate-500"> / {Math.max(fileCount, 600)} credits</span></div>
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-800"><div className="h-full w-1/4 rounded-full bg-gradient-to-r from-red-500 to-violet-500" /></div>
+        <div className="mt-3 text-[11px] text-red-300">Running low — upgrade to keep creating</div>
+      </div>
+      <div className="mt-6 px-3 text-sm text-slate-400">↪ Sign Out</div>
+    </aside>
+  );
+}
+
+function GeneratorHero({ input, setInput, busy, onGenerate }: { input: string; setInput: (value: string) => void; busy: boolean; onGenerate: () => void }) {
+  return (
+    <section className="hidden border-b border-[#12151d] bg-[#090a0f] px-4 py-4 xl:block">
+      <div className="mx-auto max-w-[760px] rounded-2xl border border-violet-500/25 bg-[#11131a] shadow-2xl shadow-violet-950/20">
+        <div className="flex items-center gap-3 border-b border-[#242735] px-4 py-3">
+          <button className="rounded-full bg-violet-500/20 px-4 py-1.5 text-sm font-semibold text-violet-300">▷ Ad Video</button>
+          <button className="text-sm font-medium text-slate-400">▣ Motion Video <span className="ml-1 rounded bg-white/10 px-1.5 py-0.5 text-[9px] text-white">Beta</span></button>
+        </div>
+        <div className="p-4">
+          <div className="mb-3 flex gap-2 text-xs"><span className="rounded-lg bg-[#090a0f] px-3 py-1.5 text-white">🖼️ Image → Video</span><span className="rounded-lg bg-[#090a0f] px-3 py-1.5 text-slate-400">📝 Text → Video</span></div>
+          <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-400"><span>Prompt</span><span className="normal-case tracking-normal text-white">↻ Rewrite &nbsp; ✨ Enhance &nbsp; <span className="rounded bg-violet-500 px-2 py-1">Auto</span></span></div>
+          <textarea value={input} onChange={(e) => setInput(e.target.value)} placeholder="Upload your product image or reference video and describe your idea" className="h-20 w-full resize-none rounded-xl border border-[#2b3040] bg-[#090a0f] px-3 py-3 text-sm outline-none placeholder:text-slate-500 focus:border-violet-400" />
+          <div className="mt-4 grid grid-cols-3 gap-3">
+            {["Pick Product", "Add Image", "Reference Video"].map((label) => <button key={label} className="rounded-xl border border-[#222631] bg-[#0b0c12] px-4 py-5 text-center text-xs font-semibold text-white hover:border-violet-400/60"><div className="mx-auto mb-2 grid h-8 w-8 place-items-center rounded-full bg-violet-500/20 text-violet-300">✦</div>{label}<div className="mt-1 text-[10px] font-normal text-slate-500">{label === "Pick Product" ? "From your library" : label === "Add Image" ? "Upload a photo" : "Match this style"}</div></button>)}
+          </div>
+          <div className="mt-4 flex items-center gap-2">
+            <button className="rounded-xl bg-black px-5 py-2 text-xs text-white">Guided⌄</button><button className="rounded-xl bg-black px-5 py-2 text-xs text-white">10s⌄</button><button className="rounded-xl border border-[#2b3040] px-5 py-2 text-xs text-white">🔒 Lock Product</button>
+            <button onClick={onGenerate} disabled={busy} className="ml-auto rounded-xl bg-gradient-to-r from-violet-500 to-purple-500 px-10 py-2.5 text-sm font-bold text-white shadow-lg shadow-violet-500/30 disabled:opacity-60">{busy ? "Generating…" : "✨ Generate"}</button>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
