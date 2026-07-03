@@ -45,6 +45,9 @@ npm run start         # http://localhost:8080
 | `ORGO_COMPUTER_ID`   | no  | Reuse a persistent computer (skips boot) |
 | `ORGO_TEMPLATE_REF`  | no  | e.g. `system/claude-code@1.0.0` |
 | `AGENT_MODEL`        | no  | Codex model to use when `AGENT_RUN_COMMAND` is not set. Default `gpt-5.5` |
+| `AI_MODEL`           | no  | Fast-mode primary WaveSpeed/OpenAI-compatible model. Default `zai/glm-5.2`; use a comma-separated list for custom routing. |
+| `AI_FALLBACK_MODEL`  | no  | Fast-mode fallback model(s). Default `anthropic/claude-fable-5`. |
+| `AI_BASE_URL`        | no  | Fast-mode OpenAI-compatible gateway. Default `https://llm.wavespeed.ai/v1`. |
 | `AGENT_REASONING_EFFORT` | no | Codex reasoning effort to use when `AGENT_RUN_COMMAND` is not set. Default `high` |
 | `AGENT_RUN_COMMAND`  | no  | Overrides the full agent command. Leave unset for Codex GPT-5.5 with high reasoning; use `claude -p` for Claude Code |
 | `PORT`               | no  | Default 8080 |

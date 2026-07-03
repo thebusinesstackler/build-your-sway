@@ -7,8 +7,17 @@ export interface GenerateResponse {
   fileOps: FileOp[];
   diagnostics?: {
     provider: string;
-    model: string;
-    fileOps: number;
+    model?: string;
+    fileOps?: number;
+    fallbackUsed?: boolean;
+    attemptedModels?: Array<{
+      model: string;
+      status?: number;
+      ok: boolean;
+      durationMs: number;
+      error?: string;
+    }>;
+    [key: string]: unknown;
   };
   brandKit?: BrandKit;
 }

@@ -11,6 +11,21 @@ export interface FileMap {
   [path: string]: string;
 }
 
+export interface GenerationDiagnostics {
+  provider?: string;
+  model?: string;
+  fileOps?: number;
+  fallbackUsed?: boolean;
+  attemptedModels?: Array<{
+    model: string;
+    status?: number;
+    ok: boolean;
+    durationMs: number;
+    error?: string;
+  }>;
+  [key: string]: unknown;
+}
+
 export interface Task {
   id: string;
   prompt: string;
@@ -20,6 +35,7 @@ export interface Task {
   filesBefore: FileMap;
   filesAfter?: FileMap;
   fileOps?: FileOp[];
+  diagnostics?: GenerationDiagnostics;
   createdAt: number;
 }
 
