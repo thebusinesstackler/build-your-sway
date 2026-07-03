@@ -112,12 +112,45 @@ const TOOL = {
 const MAX_FILES_CONTEXT_CHARS = 700_000;
 const MAX_FILE_CHARS = 20_000;
 const OPENAI_TIMEOUT_MS = 180_000;
-const DEFAULT_MODEL = "anthropic/claude-fable-5";
+const DEFAULT_MODEL = "zai/glm-5.2";
+const FALLBACK_MODEL = "anthropic/claude-fable-5";
 const DEFAULT_BASE_URL = "https://llm.wavespeed.ai/v1";
 const DEFAULT_PROVIDER = "wavespeed";
+const RETRYABLE_MODEL_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
-function resolveModel(requested: string | null): string {
-  return (requested || DEFAULT_MODEL).trim();
+function parseModelList(value: string | null): string[] {
+  return (value || "")
+    .split(",")
+    .map((model) => model.trim())
+    .filter(Boolean);
+}
+
+function resolveModels(requested: string | null, fallback: string | null): string[] {
+  const configured = parseModelList(requested);
+  const models = configured.length > 0 ? configured : [DEFAULT_MODEL];
+  const fallbackModels = parseModelList(fallback);
+  if (fallbackModels.length > 0) models.push(...fallbackModels);
+  else models.push(FALLBACK_MODEL);
+  return [...new Set(models)];
+}
+
+type ModelAttempt = {
+  model: string;
+  status?: number;
+  ok: boolean;
+  durationMs: number;
+  error?: string;
+};
+
+class ModelHttpError extends Error {
+  status: number;
+  body: string;
+
+  constructor(status: number, body: string) {
+    super(`Model request failed with ${status}`);
+    this.status = status;
+    this.body = body;
+  }
 }
 
 const JSON_ENVELOPE_INSTRUCTIONS = `You MUST respond with ONLY a single JSON object (no prose, no markdown fences) matching this exact TypeScript shape:
@@ -209,7 +242,7 @@ serve(async (req) => {
   try {
     const { messages = [], files = {}, userMessage, buildBrief = null, brandKit = null } = await req.json();
     const API_KEY = Deno.env.get("WAVESPEED_API_KEY") || Deno.env.get("OPENAI_API_KEY");
-    const MODEL = resolveModel(Deno.env.get("AI_MODEL"));
+    const MODELS = resolveModels(Deno.env.get("AI_MODEL"), Deno.env.get("AI_FALLBACK_MODEL"));
     const BASE_URL = (Deno.env.get("AI_BASE_URL") || DEFAULT_BASE_URL).replace(/\/$/, "");
     const PROVIDER = Deno.env.get("AI_PROVIDER") || (BASE_URL.includes("wavespeed.ai") ? DEFAULT_PROVIDER : "openai-compatible");
     if (!API_KEY) throw new Error("WAVESPEED_API_KEY is not configured");
@@ -233,60 +266,85 @@ serve(async (req) => {
     ];
 
     const requestBody: Record<string, unknown> = {
-      model: MODEL,
+      model: MODELS[0],
       messages: chatMessages,
       response_format: { type: "json_object" },
     };
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), OPENAI_TIMEOUT_MS);
-    let resp: Response;
+    let data: any;
+    let selectedModel = MODELS[0];
+    const attempts: ModelAttempt[] = [];
     try {
-      resp = await fetch(`${BASE_URL}/chat/completions`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        signal: controller.signal,
-        body: JSON.stringify(requestBody),
-      });
+      for (let i = 0; i < MODELS.length; i++) {
+        const model = MODELS[i];
+        const started = Date.now();
+        try {
+          const resp = await fetch(`${BASE_URL}/chat/completions`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${API_KEY}`,
+              "Content-Type": "application/json",
+            },
+            signal: controller.signal,
+            body: JSON.stringify({ ...requestBody, model }),
+          });
+
+          if (resp.status === 402) {
+            const text = await resp.text();
+            attempts.push({ model, status: resp.status, ok: false, durationMs: Date.now() - started, error: text.slice(0, 300) });
+            return new Response(JSON.stringify({ error: "AI credits exhausted. Add funds in Settings → Workspace → Usage.", diagnostics: { provider: PROVIDER, attemptedModels: attempts } }), {
+              status: 402,
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+          }
+
+          if (!resp.ok) {
+            const text = await resp.text();
+            attempts.push({ model, status: resp.status, ok: false, durationMs: Date.now() - started, error: text.slice(0, 300) });
+            console.error(`${PROVIDER} generation error for ${model}:`, resp.status, text);
+            if (i < MODELS.length - 1 && RETRYABLE_MODEL_STATUSES.has(resp.status)) continue;
+            throw new ModelHttpError(resp.status, text);
+          }
+
+          data = await resp.json();
+          selectedModel = model;
+          attempts.push({ model, status: resp.status, ok: true, durationMs: Date.now() - started });
+          break;
+        } catch (e) {
+          if (e instanceof DOMException && e.name === "AbortError") throw e;
+          if (e instanceof ModelHttpError) throw e;
+          attempts.push({ model, ok: false, durationMs: Date.now() - started, error: e instanceof Error ? e.message : String(e) });
+          if (i < MODELS.length - 1) continue;
+          throw e;
+        }
+      }
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") {
         return new Response(
           JSON.stringify({
             error: `Generation timed out after ${Math.round(OPENAI_TIMEOUT_MS / 1000)} seconds. Try a smaller request or ask for one page/section at a time.`,
+            diagnostics: { provider: PROVIDER, attemptedModels: attempts },
           }),
           { status: 504, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       }
-      throw e;
+      const status = e instanceof ModelHttpError ? e.status : 500;
+      return new Response(JSON.stringify({ error: `${PROVIDER} generation error: ${status}`, diagnostics: { provider: PROVIDER, attemptedModels: attempts } }), {
+        status: status === 429 ? 429 : 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     } finally {
       clearTimeout(timeout);
     }
 
-    if (resp.status === 429) {
-      return new Response(JSON.stringify({ error: "Rate limit exceeded. Please wait a moment and try again." }), {
-        status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    if (resp.status === 402) {
-      return new Response(JSON.stringify({ error: "AI credits exhausted. Add funds in Settings → Workspace → Usage." }), {
-        status: 402,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    if (!resp.ok) {
-      const text = await resp.text();
-      console.error(`${PROVIDER} generation error:`, resp.status, text);
-      return new Response(JSON.stringify({ error: `${PROVIDER} generation error: ${resp.status}` }), {
+    if (!data) {
+      return new Response(JSON.stringify({ error: "Model routing exhausted without a response.", diagnostics: { provider: PROVIDER, attemptedModels: attempts } }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-
-    const data = await resp.json();
     const message = data.choices?.[0]?.message;
     const rawContent: string = message?.content ?? "";
 
@@ -354,10 +412,10 @@ serve(async (req) => {
     return new Response(
       JSON.stringify({
         reply,
-        summary: parsed.summary || `Updated project with ${MODEL}`,
+        summary: parsed.summary || `Updated project with ${selectedModel}`,
         fileOps,
         brandKit: parsed.brandKit,
-        diagnostics: { provider: PROVIDER, model: MODEL, fileOps: fileOps.length },
+        diagnostics: { provider: PROVIDER, model: selectedModel, fallbackUsed: selectedModel !== MODELS[0], attemptedModels: attempts, fileOps: fileOps.length },
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );

@@ -1,5 +1,5 @@
 import { nanoid } from "nanoid";
-import type { BrandKit, BuildBrief, ChatMessage, FileMap, FileOp, Project, Task } from "./types";
+import type { BrandKit, BuildBrief, ChatMessage, FileMap, FileOp, GenerationDiagnostics, Project, Task } from "./types";
 import { idbDelete, idbGetAll, idbPut } from "./idb";
 
 // Storage strategy:
@@ -183,7 +183,7 @@ export function startTask(id: string, prompt: string): Task {
 export function completeTask(
   id: string,
   taskId: string,
-  opts: { fileOps: FileOp[]; summary: string; assistantReply: string; brandKit?: BrandKit },
+  opts: { fileOps: FileOp[]; summary: string; assistantReply: string; brandKit?: BrandKit; diagnostics?: GenerationDiagnostics },
 ) {
   const p = getProject(id)!;
   const task = p.tasks.find((t) => t.id === taskId);
@@ -197,6 +197,7 @@ export function completeTask(
   task.status = "done";
   task.summary = opts.summary;
   task.fileOps = opts.fileOps;
+  task.diagnostics = opts.diagnostics;
   task.filesAfter = next;
   if (opts.brandKit) p.brandKit = opts.brandKit;
   p.messages.push({

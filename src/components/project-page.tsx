@@ -238,6 +238,7 @@ export function ProjectPage() {
         summary: res.summary,
         assistantReply: res.reply,
         brandKit: res.brandKit,
+        diagnostics: res.diagnostics,
       });
       const firstWritten = res.fileOps.find((op) => op.type === "write");
       if (firstWritten) setActiveFile(firstWritten.path);
@@ -736,8 +737,9 @@ function LogsPanel({ tasks }: { tasks: Task[] }) {
             how many files changed, and any generation errors.
           </p>
           <div className="mt-4 rounded border border-border bg-background p-3 font-mono text-[11px] text-muted-foreground">
-            Required server env: OPENAI_API_KEY<br />
-            Optional: OPENAI_MODEL, OPENAI_BASE_URL
+            Required fast env: WAVESPEED_API_KEY<br />
+            Optional fast env: AI_MODEL, AI_FALLBACK_MODEL, AI_BASE_URL<br />
+            Default route: zai/glm-5.2 → anthropic/claude-fable-5
           </div>
         </div>
       </div>
@@ -1123,6 +1125,11 @@ function TaskChip({ task, onRestore }: { task: Task; onRestore: (id: string) => 
           <span className="text-muted-foreground/60">
             · {ops} file{ops === 1 ? "" : "s"}
           </span>
+          {task.diagnostics?.model && (
+            <span className="max-w-[180px] truncate text-muted-foreground/60">
+              · {task.diagnostics.fallbackUsed ? "fallback " : ""}{task.diagnostics.model}
+            </span>
+          )}
           <button
             onClick={() => onRestore(task.id)}
             className="ml-1 inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
