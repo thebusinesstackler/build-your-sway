@@ -21,7 +21,10 @@ export interface AgentResult {
   diagnostics?: Record<string, unknown>;
 }
 
-const RUN_CMD = process.env.AGENT_RUN_COMMAND || "codex exec --quiet";
+const AGENT_MODEL = process.env.AGENT_MODEL || "gpt-5.5";
+const AGENT_REASONING_EFFORT = process.env.AGENT_REASONING_EFFORT || "high";
+const RUN_CMD =
+  process.env.AGENT_RUN_COMMAND || buildCodexCommand(AGENT_MODEL, AGENT_REASONING_EFFORT);
 const AGENT_TIMEOUT_SEC = Number(process.env.AGENT_TIMEOUT_SEC || 480); // 8 min default
 
 export async function runAgent(input: AgentInput): Promise<AgentResult> {
@@ -69,12 +72,28 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
         computerId,
         reused: !!reusedId,
         runId,
+        agentModel: AGENT_MODEL,
+        reasoningEffort: AGENT_REASONING_EFFORT,
       },
     };
   } finally {
     await bash(computerId, `rm -rf ${wsPath}`, 30).catch(() => {});
     if (createdEphemeral && !reusedId) await deleteComputer(computerId);
   }
+}
+
+function shQuote(value: string): string {
+  return `'${value.replace(/'/g, `'"'"'`)}'`;
+}
+
+function buildCodexCommand(model: string, reasoningEffort: string): string {
+  return [
+    "codex exec --quiet",
+    "--model",
+    shQuote(model),
+    "-c",
+    shQuote(`model_reasoning_effort=${reasoningEffort}`),
+  ].join(" ");
 }
 
 function buildStageScript(wsPath: string, files: FileMap, ctx: AgentInput): string {

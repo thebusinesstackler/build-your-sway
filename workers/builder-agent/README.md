@@ -15,7 +15,7 @@ function and an Orgo cloud computer running Codex (or Claude Code).
    - Stages the project files into `/tmp/swaybuilder/<runId>/` on the
      computer via `/bash`.
    - Writes `AGENTS.md` + `.swaybuilder/PROMPT.md`.
-   - Runs the configured agent command (default: `codex exec --quiet`).
+   - Runs the configured agent command (default: `codex exec --quiet --model gpt-5.5 -c model_reasoning_effort=high`).
    - Tars the workspace back, diffs against the input files, returns
      `fileOps`.
 
@@ -44,13 +44,15 @@ npm run start         # http://localhost:8080
 | `ORGO_WORKSPACE_ID`  | yes | Create via `POST /workspaces` |
 | `ORGO_COMPUTER_ID`   | no  | Reuse a persistent computer (skips boot) |
 | `ORGO_TEMPLATE_REF`  | no  | e.g. `system/claude-code@1.0.0` |
-| `AGENT_RUN_COMMAND`  | no  | Default `codex exec --quiet`. Use `claude -p` for Claude Code |
+| `AGENT_MODEL`        | no  | Codex model to use when `AGENT_RUN_COMMAND` is not set. Default `gpt-5.5` |
+| `AGENT_REASONING_EFFORT` | no | Codex reasoning effort to use when `AGENT_RUN_COMMAND` is not set. Default `high` |
+| `AGENT_RUN_COMMAND`  | no  | Overrides the full agent command. Leave unset for Codex GPT-5.5 with high reasoning; use `claude -p` for Claude Code |
 | `PORT`               | no  | Default 8080 |
 
 ### Wire it back
 
 In Lovable Cloud secrets, set:
-- `AGENT_WORKER_URL` = `https://your-orchestrator.example.com/generate`
+- `AGENT_WORKER_URL` = `https://your-orchestrator.example.com/generate` (or just the worker origin; the edge function appends `/generate` when no path is provided)
 - `AGENT_WORKER_TOKEN` = same value as the worker's
 
 Then flip the SwayBuilder composer toggle to **Agent**.
