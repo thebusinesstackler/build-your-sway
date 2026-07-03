@@ -23,14 +23,15 @@ export function composePreview(files: FileMap, entryPath?: string): string {
     .filter(([p]) => p.endsWith(".js") || p.endsWith(".mjs"))
     .sort(([a], [b]) => a.localeCompare(b));
 
-  const htmlEntry =
-    (entryPath ? files[entryPath] : undefined) ??
-    files["index.html"] ??
-    files["dist/index.html"] ??
-    files["build/index.html"] ??
-    files["public/index.html"] ??
-    files["out/index.html"] ??
-    Object.entries(files).find(([p]) => p.endsWith(".html"))?.[1];
+  const htmlEntryPath =
+    (entryPath && files[entryPath] ? entryPath : undefined) ??
+    (files["index.html"] ? "index.html" : undefined) ??
+    (files["dist/index.html"] ? "dist/index.html" : undefined) ??
+    (files["build/index.html"] ? "build/index.html" : undefined) ??
+    (files["public/index.html"] ? "public/index.html" : undefined) ??
+    (files["out/index.html"] ? "out/index.html" : undefined) ??
+    Object.keys(files).find((p) => p.endsWith(".html"));
+  const htmlEntry = htmlEntryPath ? files[htmlEntryPath] : undefined;
 
   // No runnable HTML/JS (e.g. a TS-only import from GitHub) — show a
   // file-tree + README "project overview" so the preview is never blank.
@@ -38,28 +39,34 @@ export function composePreview(files: FileMap, entryPath?: string): string {
     return overviewDoc(files);
   }
 
-
   const htmlBase =
     htmlEntry ?? `<!doctype html><html><body><div id="app"></div></body></html>`;
 
   const inlineCss = cssFiles.map(([, c]) => c).join("\n\n");
   const inlineJs = jsFiles.map(([p, c]) => `// ---- ${p} ----\n${c}`).join("\n\n");
+  const pagePaths = Object.keys(files).filter((p) => p.endsWith(".html")).sort();
 
-  // Strip local <link rel="stylesheet"> and <script src="..."> references
+  // Strip local <link rel="stylesheet"> and <script src="..."> references.
+  // The preview runtime serves a transformed srcdoc, so we inline local CSS/JS
+  // while leaving remote resources alone.
   let doc = htmlBase
     .replace(/<link[^>]+rel=["']stylesheet["'][^>]*>/gi, "")
     .replace(/<script[^>]*\ssrc=["'](?!https?:|\/\/)[^"']+["'][^>]*><\/script>/gi, "");
 
+  const runtimeTag = `<script>${previewRuntimeScript(htmlEntryPath ?? "index.html", pagePaths)}</script>`;
+
   // Inject CSS into <head>
   const styleTag = inlineCss ? `<style>${inlineCss}</style>` : "";
   if (/<\/head>/i.test(doc)) {
-    doc = doc.replace(/<\/head>/i, `${styleTag}</head>`);
+    doc = doc.replace(/<\/head>/i, `${styleTag}${runtimeTag}</head>`);
   } else {
-    doc = `<head>${styleTag}</head>` + doc;
+    doc = `<head>${styleTag}${runtimeTag}</head>` + doc;
   }
 
-  // Inject JS before </body>
-  const scriptTag = inlineJs ? `<script>(function(){\ntry{\n${inlineJs}\n}catch(e){console.error(e);document.body.insertAdjacentHTML('beforeend','<pre style=\"color:#f87171;padding:1rem;font:12px monospace\">'+String(e)+'</pre>')}\n})();</script>` : "";
+  // Inject generated JS as an actual module. This preserves generated
+  // top-level await/import/export syntax better than wrapping it in a classic
+  // script function. Errors are surfaced by the runtime error listeners above.
+  const scriptTag = inlineJs ? `<script type="module">\n${inlineJs}\n</script>` : "";
   if (/<\/body>/i.test(doc)) {
     doc = doc.replace(/<\/body>/i, `${scriptTag}</body>`);
   } else {
@@ -67,6 +74,42 @@ export function composePreview(files: FileMap, entryPath?: string): string {
   }
 
   return doc;
+}
+
+function previewRuntimeScript(entryPath: string, pagePaths: string[]) {
+  return `(() => {
+    const pagePaths = new Set(${JSON.stringify(pagePaths)});
+    const entryPath = ${JSON.stringify(entryPath)};
+    const normalizePath = (href) => {
+      try {
+        const url = new URL(href, 'https://preview.swaybuilder.local/' + entryPath);
+        if (url.origin !== 'https://preview.swaybuilder.local') return null;
+        let path = url.pathname.replace(/^\\//, '') || 'index.html';
+        path = path.replace(/#.*$/, '');
+        if (pagePaths.has(path)) return path;
+        if (pagePaths.has(path.replace(/\\/$/, '') + '/index.html')) return path.replace(/\\/$/, '') + '/index.html';
+        return null;
+      } catch { return null; }
+    };
+    window.addEventListener('click', (event) => {
+      const anchor = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+      if (!anchor) return;
+      const href = anchor.getAttribute('href') || '';
+      if (!href || href.startsWith('#') || /^(mailto:|tel:|javascript:)/i.test(href)) return;
+      const path = normalizePath(href);
+      if (!path) return;
+      event.preventDefault();
+      window.parent.postMessage({ type: 'swaybuilder:navigate-preview', path }, '*');
+    });
+    const showError = (message) => {
+      const pre = document.createElement('pre');
+      pre.style.cssText = 'position:fixed;left:1rem;right:1rem;bottom:1rem;z-index:99999;max-height:35vh;overflow:auto;border:1px solid #ef4444;background:#190b0b;color:#fecaca;padding:1rem;border-radius:12px;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap';
+      pre.textContent = 'Preview JavaScript error:\\n' + message;
+      document.body.appendChild(pre);
+    };
+    window.addEventListener('error', (event) => showError(event.message || String(event.error || 'Unknown error')));
+    window.addEventListener('unhandledrejection', (event) => showError(String(event.reason || 'Unhandled promise rejection')));
+  })();`;
 }
 
 function emptyDoc(msg: string) {

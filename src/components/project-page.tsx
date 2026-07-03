@@ -11,7 +11,6 @@ import {
   saveFile,
   saveProject,
   setSitePreview,
-  setThumbnail,
   startTask,
 } from "@/lib/store";
 import { useProject } from "@/lib/useProject";
@@ -26,7 +25,7 @@ import type { Project, Task } from "@/lib/types";
 
 type IconProps = { className?: string };
 
-const STALE_TASK_MS = 2 * 60 * 1000;
+const STALE_TASK_MS = 12 * 60 * 1000;
 const MIN_BUILD_VISIBILITY_MS = 12_000;
 
 function delay(ms: number) {
@@ -123,13 +122,15 @@ export function ProjectPage() {
   const abortRef = useRef<AbortController | null>(null);
   const [view, setView] = useState<"preview" | "code" | "changes" | "logs">("preview");
   const [mode, setMode] = useState<"chat" | "build">("chat");
+  const agentAvailable = import.meta.env.VITE_ENABLE_AGENT_MODE === "true";
   const [genMode, setGenMode] = useState<"fast" | "agent">(() => {
     if (typeof window === "undefined") return "fast";
     return (localStorage.getItem("swaybuilder.genMode") as "fast" | "agent") || "fast";
   });
   useEffect(() => {
+    if (!agentAvailable && genMode === "agent") setGenMode("fast");
     if (typeof window !== "undefined") localStorage.setItem("swaybuilder.genMode", genMode);
-  }, [genMode]);
+  }, [agentAvailable, genMode]);
   const [filesCollapsed, setFilesCollapsed] = useState(false);
   const [previewSize, setPreviewSize] = useState<"desktop" | "tablet" | "mobile">("desktop");
   const [mobileTab, setMobileTab] = useState<"chat" | "files" | "workspace">("chat");
@@ -139,7 +140,6 @@ export function ProjectPage() {
   const [detectingSite, setDetectingSite] = useState(false);
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [urlInput, setUrlInput] = useState("");
-
   const saveLiveUrl = (raw: string) => {
     if (!project) return;
     let url = raw.trim();
@@ -235,6 +235,18 @@ export function ProjectPage() {
   }, [pageList, activePage]);
   const previewDoc = useMemo(() => composePreview(files, activePage ?? undefined), [files, activePage]);
 
+  useEffect(() => {
+    function onMessage(event: MessageEvent) {
+      if (event.data?.type !== "swaybuilder:navigate-preview") return;
+      const path = String(event.data.path ?? "");
+      if (!path || !pageList.includes(path)) return;
+      setActivePage(path);
+      setActiveFile(path);
+    }
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [pageList]);
+
   const previewable =
     fileList.some((p) => p.endsWith(".html")) || !!project?.siteUrl || !!project?.screenshotUrl;
   const runningTask = project?.tasks.find((task) => task.status === "running");
@@ -264,7 +276,7 @@ export function ProjectPage() {
         buildBrief: project.buildBrief,
         brandKit: project.brandKit,
         signal: controller.signal,
-        generationMode: genMode,
+        generationMode: agentAvailable ? genMode : "fast",
       });
       const remainingBuildTime = MIN_BUILD_VISIBILITY_MS - (Date.now() - startedAt);
       if (remainingBuildTime > 0 && !controller.signal.aborted) await delay(remainingBuildTime);
@@ -441,9 +453,10 @@ export function ProjectPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setGenMode("agent")}
-                        className={`px-1.5 py-0.5 border-l border-border ${genMode === "agent" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                        title="Agent: external Codex worker (slower, runs build/checks)"
+                        onClick={() => agentAvailable && setGenMode("agent")}
+                        disabled={!agentAvailable}
+                        className={`border-l border-border px-1.5 py-0.5 ${genMode === "agent" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"} disabled:cursor-not-allowed disabled:opacity-40`}
+                        title={agentAvailable ? "Agent: external Codex worker (slower, runs build/checks)" : "Agent mode is not configured for this deployment"}
                       >
                         Agent
                       </button>
@@ -645,7 +658,7 @@ export function ProjectPage() {
 }
 
 function LovableSidebar({ project, fileCount, tasks }: { project: Project; fileCount: number; tasks: Task[] }) {
-  const nav = ["Dashboard", "Super Computer", "CREATE", "AI TOOLS", "AI Twin", "AI Spokesperson", "Hook Engine", "Video Repo"];
+  const nav = ["Projects", "Generate", "PREVIEW", "QUALITY", "Prompt Fit", "Page Links", "Safe Sandbox", "Export"];
   const done = tasks.filter((task) => task.status === "done").length;
   return (
     <aside className="hidden h-screen w-[230px] shrink-0 flex-col border-r border-[#171922] bg-[#07080d] px-3 py-4 lg:flex">
@@ -660,22 +673,22 @@ function LovableSidebar({ project, fileCount, tasks }: { project: Project; fileC
       </Link>
       <nav className="space-y-1 text-sm">
         {nav.map((item) => (
-          <button
+          <span
             key={item}
-            className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left transition ${item === "Video Repo" ? "bg-violet-500/14 text-violet-300" : item === item.toUpperCase() ? "text-[10px] font-semibold tracking-widest text-slate-500" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}
+            className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left transition ${item === "Generate" ? "bg-violet-500/14 text-violet-300" : item === item.toUpperCase() ? "text-[10px] font-semibold tracking-widest text-slate-500" : "text-slate-400"}`}
           >
             <span>{item}</span>
-            {(item === "Super Computer" || item === "AI Spokesperson" || item === "Hook Engine") && <span className="rounded-full border border-violet-400/30 bg-violet-500/15 px-1.5 py-0.5 text-[9px] text-violet-300">Beta</span>}
-          </button>
+            {(item === "Page Links" || item === "Safe Sandbox") && <span className="rounded-full border border-violet-400/30 bg-violet-500/15 px-1.5 py-0.5 text-[9px] text-violet-300">On</span>}
+          </span>
         ))}
       </nav>
       <div className="mt-auto rounded-xl border border-[#242735] bg-[#0d0f16] p-3">
-        <div className="mb-2 flex items-center justify-between text-xs text-slate-400"><span>FREE PLAN</span><span>Upgrade ›</span></div>
-        <div className="text-lg font-bold text-white"><span className="text-red-400">{done}</span><span className="text-xs text-slate-500"> / {Math.max(fileCount, 600)} credits</span></div>
+        <div className="mb-2 flex items-center justify-between text-xs text-slate-400"><span>LOCAL PROJECT</span><span>Ready</span></div>
+        <div className="text-lg font-bold text-white"><span className="text-red-400">{done}</span><span className="text-xs text-slate-500"> / {Math.max(fileCount, 600)} files</span></div>
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-800"><div className="h-full w-1/4 rounded-full bg-gradient-to-r from-red-500 to-violet-500" /></div>
-        <div className="mt-3 text-[11px] text-red-300">Running low — upgrade to keep creating</div>
+        <div className="mt-3 text-[11px] text-red-300">Quality checks guard generated changes</div>
       </div>
-      <div className="mt-6 px-3 text-sm text-slate-400">↪ Sign Out</div>
+      <div className="mt-6 px-3 text-sm text-slate-400">↪ Local workspace</div>
     </aside>
   );
 }
@@ -685,18 +698,18 @@ function GeneratorHero({ input, setInput, busy, onGenerate }: { input: string; s
     <section className="hidden border-b border-[#12151d] bg-[#090a0f] px-4 py-4 xl:block">
       <div className="mx-auto max-w-[760px] rounded-2xl border border-violet-500/25 bg-[#11131a] shadow-2xl shadow-violet-950/20">
         <div className="flex items-center gap-3 border-b border-[#242735] px-4 py-3">
-          <button className="rounded-full bg-violet-500/20 px-4 py-1.5 text-sm font-semibold text-violet-300">▷ Ad Video</button>
-          <button className="text-sm font-medium text-slate-400">▣ Motion Video <span className="ml-1 rounded bg-white/10 px-1.5 py-0.5 text-[9px] text-white">Beta</span></button>
+          <span className="rounded-full bg-violet-500/20 px-4 py-1.5 text-sm font-semibold text-violet-300">▷ Website</span>
+          <span className="text-sm font-medium text-slate-400">▣ App UI <span className="ml-1 rounded bg-white/10 px-1.5 py-0.5 text-[9px] text-white">Beta</span></span>
         </div>
         <div className="p-4">
-          <div className="mb-3 flex gap-2 text-xs"><span className="rounded-lg bg-[#090a0f] px-3 py-1.5 text-white">🖼️ Image → Video</span><span className="rounded-lg bg-[#090a0f] px-3 py-1.5 text-slate-400">📝 Text → Video</span></div>
+          <div className="mb-3 flex gap-2 text-xs"><span className="rounded-lg bg-[#090a0f] px-3 py-1.5 text-white">🧭 Multi-page</span><span className="rounded-lg bg-[#090a0f] px-3 py-1.5 text-slate-400">📝 Static output</span></div>
           <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-400"><span>Prompt</span><span className="normal-case tracking-normal text-white">↻ Rewrite &nbsp; ✨ Enhance &nbsp; <span className="rounded bg-violet-500 px-2 py-1">Auto</span></span></div>
-          <textarea value={input} onChange={(e) => setInput(e.target.value)} placeholder="Upload your product image or reference video and describe your idea" className="h-20 w-full resize-none rounded-xl border border-[#2b3040] bg-[#090a0f] px-3 py-3 text-sm outline-none placeholder:text-slate-500 focus:border-violet-400" />
+          <textarea value={input} onChange={(e) => setInput(e.target.value)} placeholder="Describe the section, page, or interaction you want to improve" className="h-20 w-full resize-none rounded-xl border border-[#2b3040] bg-[#090a0f] px-3 py-3 text-sm outline-none placeholder:text-slate-500 focus:border-violet-400" />
           <div className="mt-4 grid grid-cols-3 gap-3">
-            {["Pick Product", "Add Image", "Reference Video"].map((label) => <button key={label} className="rounded-xl border border-[#222631] bg-[#0b0c12] px-4 py-5 text-center text-xs font-semibold text-white hover:border-violet-400/60"><div className="mx-auto mb-2 grid h-8 w-8 place-items-center rounded-full bg-violet-500/20 text-violet-300">✦</div>{label}<div className="mt-1 text-[10px] font-normal text-slate-500">{label === "Pick Product" ? "From your library" : label === "Add Image" ? "Upload a photo" : "Match this style"}</div></button>)}
+            {["Prompt fit", "Link checks", "Safe preview"].map((label) => <div key={label} className="rounded-xl border border-[#222631] bg-[#0b0c12] px-4 py-5 text-center text-xs font-semibold text-white"><div className="mx-auto mb-2 grid h-8 w-8 place-items-center rounded-full bg-violet-500/20 text-violet-300">✦</div>{label}<div className="mt-1 text-[10px] font-normal text-slate-500">{label === "Prompt fit" ? "No hidden preset" : label === "Link checks" ? "Validate pages" : "Sandboxed output"}</div></div>)}
           </div>
           <div className="mt-4 flex items-center gap-2">
-            <button className="rounded-xl bg-black px-5 py-2 text-xs text-white">Guided⌄</button><button className="rounded-xl bg-black px-5 py-2 text-xs text-white">10s⌄</button><button className="rounded-xl border border-[#2b3040] px-5 py-2 text-xs text-white">🔒 Lock Product</button>
+            <span className="rounded-xl bg-black px-5 py-2 text-xs text-white">Guided</span><span className="rounded-xl bg-black px-5 py-2 text-xs text-white">10s</span><span className="rounded-xl border border-[#2b3040] px-5 py-2 text-xs text-white">🔒 Product-aware</span>
             <button onClick={onGenerate} disabled={busy} className="ml-auto rounded-xl bg-gradient-to-r from-violet-500 to-purple-500 px-10 py-2.5 text-sm font-bold text-white shadow-lg shadow-violet-500/30 disabled:opacity-60">{busy ? "Generating…" : "✨ Generate"}</button>
           </div>
         </div>
@@ -926,7 +939,7 @@ function SitePreview({ project }: { project: Project }) {
           src={siteUrl}
           title={`Live preview of ${siteUrl}`}
           className="h-full w-full flex-1 border-0 bg-white"
-          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+          sandbox="allow-scripts allow-forms allow-popups"
           onLoad={() => setIframeLoaded(true)}
           onError={() => setIframeFailed(true)}
         />
@@ -954,43 +967,6 @@ function PreviewFrame({ doc, projectId, size }: { doc: string; projectId: string
     if (ref.current) ref.current.srcdoc = doc;
   }, [doc]);
 
-  async function capture() {
-    if (typeof window === "undefined" || typeof document === "undefined") return;
-    const iframe = ref.current;
-    const win = iframe?.contentWindow;
-    const docEl = iframe?.contentDocument?.documentElement;
-    if (!iframe || !win || !docEl) return;
-    try {
-      // Give the iframe a tick to paint after load
-      await new Promise((r) => setTimeout(r, 300));
-      const html2canvas = (await import("html2canvas-pro")).default;
-      const canvas = await html2canvas(docEl, {
-        backgroundColor: "#ffffff",
-        width: docEl.scrollWidth,
-        height: Math.min(docEl.scrollHeight, 900),
-        windowWidth: docEl.scrollWidth,
-        windowHeight: Math.min(docEl.scrollHeight, 900),
-        scale: 0.5,
-        logging: false,
-      } as Parameters<typeof html2canvas>[1]);
-      // Downscale to a reasonable thumbnail size
-      const thumb = document.createElement("canvas");
-      thumb.width = 400;
-      thumb.height = 240;
-      const ctx = thumb.getContext("2d")!;
-      ctx.fillStyle = "#0a0a0b";
-      ctx.fillRect(0, 0, 400, 240);
-      const scale = Math.min(400 / canvas.width, 240 / canvas.height);
-      const w = canvas.width * scale;
-      const h = canvas.height * scale;
-      ctx.drawImage(canvas, (400 - w) / 2, 0, w, h);
-      setThumbnail(projectId, thumb.toDataURL("image/jpeg", 0.7));
-    } catch (e) {
-      // html2canvas can fail on some content (e.g. tainted images); ignore silently
-      console.warn("Thumbnail capture failed", e);
-    }
-  }
-
   const widthClass = size === "desktop" ? "w-full" : size === "tablet" ? "w-[820px] max-w-full" : "w-[390px] max-w-full";
 
   return (
@@ -1002,9 +978,8 @@ function PreviewFrame({ doc, projectId, size }: { doc: string; projectId: string
       </div>
     <iframe
       ref={ref}
-      onLoad={capture}
       title="Preview"
-      sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"
+      sandbox="allow-scripts allow-forms allow-modals allow-popups"
       className="min-h-[720px] flex-1 border-0 bg-white"
     />
     </div>

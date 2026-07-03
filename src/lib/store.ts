@@ -106,9 +106,22 @@ export function getProject(id: string): Project | null {
   return cache.get(id) ?? null;
 }
 
+function isSafeProjectPath(path: string) {
+  return Boolean(path) &&
+    !path.startsWith("/") &&
+    !/^[a-z]:/i.test(path) &&
+    !path.includes("\\") &&
+    !path.split("/").some((part) => part === ".." || part === "");
+}
+
 // ---------- Writes ----------
 
+function sanitizeProjectFiles(p: Project) {
+  p.files = Object.fromEntries(Object.entries(p.files).filter(([path]) => isSafeProjectPath(path)));
+}
+
 function writeProject(p: Project) {
+  sanitizeProjectFiles(p);
   p.updatedAt = Date.now();
   cache.set(p.id, p);
   emit();
@@ -153,6 +166,7 @@ export function renameProject(id: string, name: string) {
 export function saveFile(id: string, path: string, content: string) {
   const p = getProject(id);
   if (!p) return;
+  if (!isSafeProjectPath(path)) return;
   p.files = { ...p.files, [path]: content };
   writeProject(p);
 }
@@ -190,6 +204,7 @@ export function completeTask(
   if (!task) return;
   const next: FileMap = { ...p.files };
   for (const op of opts.fileOps) {
+    if (!isSafeProjectPath(op.path)) continue;
     if (op.type === "write") next[op.path] = op.content;
     else delete next[op.path];
   }
@@ -251,13 +266,6 @@ export function restoreTask(id: string, taskId: string) {
   const task = p.tasks.find((t) => t.id === taskId);
   if (!task) return;
   p.files = { ...(task.filesAfter ?? task.filesBefore) };
-  writeProject(p);
-}
-
-export function setThumbnail(id: string, thumbnail: string) {
-  const p = getProject(id);
-  if (!p) return;
-  p.thumbnail = thumbnail;
   writeProject(p);
 }
 
