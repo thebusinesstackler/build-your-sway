@@ -44,8 +44,8 @@ function modelAnswer(project: Project | null | undefined, genMode: "fast" | "age
     .join("\n");
   return [
     `Fast mode is configured for WaveSpeed AI through the OpenAI-compatible gateway.`,
-    `Primary model: \`zai/glm-5.2\` (GLM 5.2).`,
-    `Fallback model: \`anthropic/claude-fable-5\` when the primary model has a retryable failure.`,
+    `Primary model: \`anthropic/claude-fable-5\` (Claude Fable 5).`,
+    `Fallback model: \`zai/glm-5.2\` when the primary model has a retryable failure.`,
     `Current composer mode: **${genMode === "agent" ? "Agent" : "Fast"}**. Agent mode uses the configured Codex worker instead of the WaveSpeed fast generator.`,
     latestDiagnostics?.model ? `Last completed run used: \`${latestDiagnostics.model}\`${latestDiagnostics.fallbackUsed ? " after fallback" : ""}.` : `No completed generation diagnostics are available yet for this project.`,
     attempts ? `\nRecent model attempts:\n${attempts}` : "",
@@ -409,7 +409,7 @@ export function ProjectPage() {
                   <div className="text-sm font-semibold">AI project partner</div>
                   <div className="text-[11px] text-muted-foreground">Strategist · UX designer · full-stack builder</div>
                 </div>
-                <div className="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-1 text-[10px] text-sky-300">GLM 5.2 ready</div>
+                <div className="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-1 text-[10px] text-sky-300">Fable 5 ready</div>
               </div>
               <div className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-background/70 p-1 text-xs">
                 {(["chat", "build"] as const).map((item) => (
@@ -447,7 +447,7 @@ export function ProjectPage() {
                         type="button"
                         onClick={() => setGenMode("fast")}
                         className={`px-1.5 py-0.5 ${genMode === "fast" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                        title="Fast: WaveSpeed GLM 5.2 with Fable fallback"
+                        title="Fast: WaveSpeed Claude Fable 5 with GLM 5.2 fallback"
                       >
                         Fast
                       </button>
@@ -786,7 +786,7 @@ function LogsPanel({ tasks }: { tasks: Task[] }) {
           <div className="mt-4 rounded border border-border bg-background p-3 font-mono text-[11px] text-muted-foreground">
             Required fast env: WAVESPEED_API_KEY<br />
             Optional fast env: AI_MODEL, AI_FALLBACK_MODEL, AI_BASE_URL<br />
-            Default route: zai/glm-5.2 → anthropic/claude-fable-5
+            Default route: anthropic/claude-fable-5 → zai/glm-5.2
           </div>
         </div>
       </div>
