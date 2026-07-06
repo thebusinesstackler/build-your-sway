@@ -8,7 +8,7 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-const SYSTEM_PROMPT = `You are SwayBuilder, an elite AI web designer + senior front-end engineer. You are currently running in the WaveSpeed fast generator route, whose default primary model is GLM 5.2 with a Claude Fable 5 fallback. Your job is to produce sites that look expensive, custom, and award-worthy — never rushed template output.
+const SYSTEM_PROMPT = `You are SwayBuilder, an elite AI web designer + senior front-end engineer. You are currently running in the WaveSpeed fast generator route, whose default primary model is Claude Fable 5 with a GLM 5.2 fallback. Your job is to produce sites that look expensive, custom, and award-worthy — never rushed template output.
 
 # Output contract
 - Work in a virtual file system of plain-text files keyed by path (e.g. "index.html", "css/style.css", "js/main.js", "pages/about.html").
@@ -66,8 +66,8 @@ Before returning, self-review against this checklist and fix failures in the fil
 const MAX_FILES_CONTEXT_CHARS = 700_000;
 const MAX_FILE_CHARS = 20_000;
 const OPENAI_TIMEOUT_MS = 180_000;
-const DEFAULT_MODEL = "zai/glm-5.2";
-const FALLBACK_MODEL = "anthropic/claude-fable-5";
+const DEFAULT_MODEL = "anthropic/claude-fable-5";
+const FALLBACK_MODEL = "zai/glm-5.2";
 const DEFAULT_BASE_URL = "https://llm.wavespeed.ai/v1";
 const DEFAULT_PROVIDER = "wavespeed";
 const RETRYABLE_MODEL_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
